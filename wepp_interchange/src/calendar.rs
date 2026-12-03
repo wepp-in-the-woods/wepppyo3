@@ -246,7 +246,7 @@ fn downcast_uint64(array: &dyn Array) -> Vec<Option<u64>> {
         .unwrap_or_default()
 }
 
-fn is_leap_year(year: i32) -> bool {
+pub(crate) fn is_leap_year(year: i32) -> bool {
     (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
 }
 

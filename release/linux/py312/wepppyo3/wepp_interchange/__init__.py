@@ -1,3 +1,4 @@
+from .wepp_interchange_rust import hbp_physical_day_calendar
 from .wepp_interchange_rust import roads_pass_geometry, roads_wat_geometry, roads_water_to_parquet
 from .wepp_interchange_rust import soil_anisotropy_values
 from .wepp_interchange_rust import ashpost_to_parquet

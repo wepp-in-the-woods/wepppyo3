@@ -1057,3 +1057,11 @@ The preceding `1769c18b` build was superseded before integration. Native source 
 Build the shipped interchange extension from exact source `250243df5b40d72266247fa9308334b80bd93c26` on branch `fix/interchange-row-groups-release-source`. That commit applies the interchange change to the prior released crate at `4d4c075`. Use the workspace lockfile and release command above, then install the result by sibling temporary file and rename. The paired py312 extension SHA-256 is `9c16555afa70595c3a4031eb8bab94a1cdc6a7ea23637f40aff6120ab83520f9`. The other py312 modules retain their existing releases.
 
 The Gregorian HBP update rebuilds only the Linux CPython 3.12 WEPP interchange extension. Build it using the pinned interpreter and atomic refresh command above. The physical-day behavior applies to shards labeled `wepp-gregorian-v1`.
+
+## Daily hillslope chemistry, 2026-12-03
+
+The Linux CPython 3.12 interchange extension adds `hillslope_chemistry_to_parquet`
+to the Gregorian HBP release at `4b2828d46`. Build with
+`PYO3_PYTHON=/usr/bin/python3.12 cargo build --locked --offline --release -p wepp_interchange_rust`
+using the same workspace lock as the Gregorian release. The resulting shared
+object has SHA-256 `bb6a3563e73c8ddb70c7c5d5245ab425dea2d6c02a992d428a2db6ae56edc114`.

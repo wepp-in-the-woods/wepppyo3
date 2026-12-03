@@ -27,6 +27,7 @@ mod calendar;
 mod catalog;
 mod chan_peak;
 mod chanwb;
+mod chemistry;
 mod chnwb;
 mod ebe;
 mod errors;
@@ -1335,6 +1336,10 @@ fn wepp_interchange_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(
         ag_fields_hillslope_wat_files_to_parquet,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        chemistry::hillslope_chemistry_to_parquet,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(catalog_scan, m)?)?;

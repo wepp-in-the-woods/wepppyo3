@@ -1064,4 +1064,4 @@ The Linux CPython 3.12 interchange extension adds `hillslope_chemistry_to_parque
 to the Gregorian HBP release at `4b2828d46`. Build with
 `PYO3_PYTHON=/usr/bin/python3.12 cargo build --locked --offline --release -p wepp_interchange_rust`
 using the same workspace lock as the Gregorian release. The resulting shared
-object has SHA-256 `bb6a3563e73c8ddb70c7c5d5245ab425dea2d6c02a992d428a2db6ae56edc114`.
+object has SHA-256 `94da623c1a9747a73606f1cccd05de2ab5cc41dffca50327ecd63bbe86833164`.

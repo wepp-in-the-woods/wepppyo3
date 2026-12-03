@@ -33,6 +33,7 @@ def test_layouts_and_missing_slots(tmp_path):
     out = tmp_path / "daily.parquet"
     hillslope_chemistry_to_parquet(sources, str(out))
     table = pq.read_table(out)
+    assert table.schema.metadata[b"dataset_version"] == b"1.2"
     assert table.num_rows == 366 * 4
     assert table["ofe_id"][:3].to_pylist() == [1, 1, 2]
     assert table["date"][59 * 3].as_py() == date(2008, 2, 29)

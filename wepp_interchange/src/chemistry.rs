@@ -1,12 +1,12 @@
 //! Fixed-width Forest WEPP-WQ daily chemistry output (beta 4).
 use crate::arrow_support::Chunk;
 use crate::parquet::ParquetSink;
+use crate::schema::{field_with_meta, schema_with_version, VersionInfo};
 use arrow_array::{Array, Date32Array, Float64Array, Int32Array};
-use arrow_schema::{DataType, Field, Schema};
+use arrow_schema::{DataType, Schema};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::path::Path;
 use std::{
-    collections::HashMap,
     fs::File,
     io::{BufRead, BufReader},
 };
@@ -54,16 +54,35 @@ struct Layout {
 }
 
 impl Layout {
-    fn new(slots: usize) -> Self {
+    fn new(slots: usize, version: &VersionInfo) -> Self {
         let lines: Vec<_> = LAYOUT.lines().collect();
         let names = lines[0].to_owned() + &lines[1].repeat(slots);
         let units = lines[2].to_owned() + &lines[3].repeat(slots);
         let mut ends = Vec::new();
         let mut fields = vec![
-            Field::new("wepp_id", DataType::Int32, false),
-            Field::new("date", DataType::Date32, false),
-            Field::new("ofe_id", DataType::Int32, false),
-            Field::new("soil_layer", DataType::Int32, false),
+            field_with_meta(
+                "wepp_id",
+                DataType::Int32,
+                None,
+                Some("Native hillslope ID"),
+            )
+            .with_nullable(false),
+            field_with_meta(
+                "date",
+                DataType::Date32,
+                None,
+                Some("Physical simulation date"),
+            )
+            .with_nullable(false),
+            field_with_meta("ofe_id", DataType::Int32, None, Some("Native OFE number"))
+                .with_nullable(false),
+            field_with_meta(
+                "soil_layer",
+                DataType::Int32,
+                None,
+                Some("Active layer, numbered from the surface"),
+            )
+            .with_nullable(false),
         ];
         for (i, (name, unit)) in names
             .split_ascii_whitespace()
@@ -79,14 +98,16 @@ impl Layout {
                 label.push_str(&format!("_{}", 1 + (i - FIXED) / 6));
             }
             let unit = unit.trim_matches('-').trim_matches(['(', ')']);
-            fields.push(
-                Field::new(label, DataType::Float64, true)
-                    .with_metadata(HashMap::from([("units".to_string(), unit.to_string())])),
-            );
+            fields.push(field_with_meta(
+                &label,
+                DataType::Float64,
+                Some(unit),
+                Some(name),
+            ));
         }
         Self {
             ends,
-            schema: Schema::new(fields),
+            schema: schema_with_version(Schema::new(fields), version),
         }
     }
 
@@ -220,8 +241,13 @@ fn convert(src: &Source, layout: &Layout, writer: &mut ParquetSink) -> Result<()
     Ok(())
 }
 
-#[pyfunction]
-pub fn hillslope_chemistry_to_parquet(sources: Vec<Source>, output: String) -> PyResult<()> {
+#[pyfunction(signature = (sources, output, major=1, minor=2))]
+pub fn hillslope_chemistry_to_parquet(
+    sources: Vec<Source>,
+    output: String,
+    major: u32,
+    minor: u32,
+) -> PyResult<()> {
     let mut slots = 1;
     for (id, path, ..) in &sources {
         let file = File::open(path)
@@ -231,7 +257,7 @@ pub fn hillslope_chemistry_to_parquet(sources: Vec<Source>, output: String) -> P
                 .map_err(|e| PyValueError::new_err(format!("hillslope {id} {path} {e}")))?,
         );
     }
-    let layout = Layout::new(slots);
+    let layout = Layout::new(slots, &VersionInfo::new(major, minor));
     let mut writer =
         ParquetSink::for_sources(Path::new(&output), layout.schema.clone(), sources.len())
             .map_err(|e| PyValueError::new_err(e.to_string()))?;

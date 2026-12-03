@@ -38,6 +38,7 @@ from .wepp_interchange_rust import segment_single_ofe_slope
 from .wepp_interchange_rust import segment_single_ofe_slope_at_breakpoints
 
 __all__ = [
+    "hbp_physical_day_calendar",
     "roads_pass_geometry",
     "roads_wat_geometry",
     "roads_water_to_parquet",

@@ -182,3 +182,8 @@ Gregorian HBP exports validate the payload of each storage slot and omit synthet
 The WEPP interchange module also decodes fixed-width daily hillslope chemistry.
 The caller supplies the physical simulation years and selected OFE layer counts.
 The beta 4 regression fixture exercises the surface and subsurface layouts.
+The Palouse Agriculture source API `wepp_interchange.palouse_surface_conductivity`
+accepts cumulative horizon depths through 200 mm, texture, CEC, first-horizon
+SSURGO conductivity (mm/h) and a conventional or mulch tillage selection.
+The Rust kernel calculates the WEPP cropland baseline or the midpoint with
+the surveyed value. WEPPpy owns treatment selection and writes the soil deck.

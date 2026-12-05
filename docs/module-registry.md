@@ -178,3 +178,9 @@ objects are unchanged; this source repair is not native-model acceptance.
 The WEPP interchange bulk writers pack consecutive sources at large counts and report physical footer groups. The totalwatsed3 baseline and Roads readers index mixed groups by hillslope and preserve row-level identity filtering. Old single-source groups use their existing statistics fast path.
 
 Gregorian HBP exports validate the payload of each storage slot and omit synthetic day 366 from common years. The calendar identifier returned by `hbp_physical_day_calendar()` lets model hosts verify support before running. Legacy policy exports retain their original representation.
+
+The Palouse Agriculture source API `wepp_interchange.palouse_surface_conductivity`
+accepts cumulative horizon depths through 200 mm, texture, CEC, first-horizon
+SSURGO conductivity (mm/h) and a conventional or mulch tillage selection.
+The Rust kernel calculates the WEPP cropland baseline or the midpoint with
+the surveyed value. WEPPpy owns treatment selection and writes the soil deck.

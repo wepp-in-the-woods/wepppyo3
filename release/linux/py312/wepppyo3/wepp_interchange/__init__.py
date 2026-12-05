@@ -43,6 +43,7 @@ __all__ = [
     "roads_wat_geometry",
     "roads_water_to_parquet",
     "soil_anisotropy_values",
+    "palouse_surface_conductivity",
     "ashpost_to_parquet",
     "hillslope_watbal_wepp_ids",
     "hillslope_watbal_to_parquet",
@@ -80,3 +81,10 @@ __all__ = [
     "segment_single_ofe_slope",
     "segment_single_ofe_slope_at_breakpoints",
 ]
+
+
+def palouse_surface_conductivity(surface, source_mm_h, tillage):
+    """Return the adjusted Palouse surface conductivity in mm/h."""
+    from .wepp_interchange_rust import palouse_surface_conductivity as calculate
+
+    return calculate(surface, source_mm_h, tillage)

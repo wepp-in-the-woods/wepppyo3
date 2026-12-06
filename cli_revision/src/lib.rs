@@ -1347,7 +1347,7 @@ fn revise_daily_cli(
             };
             dst_w.write_all(
                 format!(
-                    "{:>3}{:>3}{:>5}{:>6}{:>6}{:>5}{:>7}{:>6}{:>6}{:>5}{:>5}{:>6}{:>6}\n",
+                    "{:>3} {:>2} {:>4} {:>5} {:>5} {:>4} {:>6} {:>5} {:>5} {:>4} {:>4} {:>5} {:>5}\n",
                     da, mo, year, prcp, dur, tp, ip, tmax, tmin, rad, w_vl, w_dir, tdew
                 )
                 .as_bytes(),
@@ -1405,7 +1405,7 @@ pub fn rust_cli_p_scale_monthlies(src_fn: &str, dst_fn: &str, p_mults: [f64; 12]
 
             dst_w.write_all(
                 format!(
-                    "{:>3}{:>3}{:>5}{:>6}{:>6}{:>5}{:>7}{:>6}{:>6}{:>5}{:>5}{:>6}{:>6}\n",
+                    "{:>3} {:>2} {:>4} {:>5} {:>5} {:>4} {:>6} {:>5} {:>5} {:>4} {:>4} {:>5} {:>5}\n",
                     da, mo, year, prcp, dur, tp, ip, tmax, tmin, rad, w_vl, w_dir, tdew
                 )
                 .as_bytes(),
@@ -1453,7 +1453,7 @@ pub fn rust_cli_p_scale(src_fn: &str, dst_fn: &str, p_mult: f64) -> Result<()> {
 
             dst_w.write_all(
                 format!(
-                    "{:>3}{:>3}{:>5}{:>6}{:>6}{:>5}{:>7}{:>6}{:>6}{:>5}{:>5}{:>6}{:>6}\n",
+                    "{:>3} {:>2} {:>4} {:>5} {:>5} {:>4} {:>6} {:>5} {:>5} {:>4} {:>4} {:>5} {:>5}\n",
                     da, mo, year, prcp, dur, tp, ip, tmax, tmin, rad, w_vl, w_dir, tdew
                 )
                 .as_bytes(),
@@ -1671,7 +1671,7 @@ pub fn rust_cli_p_scale_annual_monthlies(
 
             dst_w.write_all(
                 format!(
-                    "{:>3}{:>3}{:>5}{:>6}{:>6}{:>5}{:>7}{:>6}{:>6}{:>5}{:>5}{:>6}{:>6}\n",
+                    "{:>3} {:>2} {:>4} {:>5} {:>5} {:>4} {:>6} {:>5} {:>5} {:>4} {:>4} {:>5} {:>5}\n",
                     da, mo, year, prcp, dur, tp, ip, tmax, tmin, rad, w_vl, w_dir, tdew
                 )
                 .as_bytes(),
@@ -1812,6 +1812,24 @@ mod tests {
         let mut path = std::env::temp_dir();
         path.push(filename);
         path
+    }
+
+    #[test]
+    fn revision_preserves_field_boundaries_when_depth_fills_the_column() {
+        let input = temp_cli_path(&format!("revision-depth-{}.cli", std::process::id()));
+        let output = input.with_extension("out");
+        let data = "1 1 2023 10.0 2.0 0.5 1.0 2.0 1.0 100 1 180 0";
+        fs::write(&input, format!("{}{data}\n", "header\n".repeat(HEADER_LINES))).unwrap();
+        rust_cli_revision(
+            input.to_str().unwrap(), output.to_str().unwrap(), [0.1; 12], [2.; 12], [1.; 12],
+            [60.; 12], [2.; 12], [1.; 12],
+        ).unwrap();
+        let written = fs::read_to_string(&output).unwrap();
+        let row: Vec<_> = written.lines().last().unwrap().split_whitespace().collect();
+        assert_eq!(row.len(), EXPECTED_TOKENS);
+        assert_eq!(&row[2..5], &["2023", "6000.0", "2.00"]);
+        fs::remove_file(input).unwrap();
+        fs::remove_file(&output).unwrap();
     }
 
     #[test]

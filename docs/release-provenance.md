@@ -1058,6 +1058,10 @@ Build the shipped interchange extension from exact source `250243df5b40d72266247
 
 The Gregorian HBP update rebuilds only the Linux CPython 3.12 WEPP interchange extension. Build it using the pinned interpreter and atomic refresh command above. The physical-day behavior applies to shards labeled `wepp-gregorian-v1`.
 
+### Multiple climate reference qualification, 2026-12-04
+
+Source commit `977cd15174b55dd31928ed82b5f40f418133b216` reserves a whitespace separator between every daily field in PRISM revision and precipitation scaling. Built the Linux py312 climate extension with Rust 1.92.0 and `PYO3_PYTHON=/usr/bin/python3.12 cargo build --locked --release -p cli_revision_rust`. The workspace lock was generated locally from the existing package manifests. The climate extension SHA-256 is `45e8071962a54e11cfdd397c129fb4830964da69335bc313de24a1fca43d8212`. All 24 crate tests passed. The Python probe reads 6000 and 60000 mm as separate precipitation fields and retains the original year. This qualifies serialization, independent of the scientific plausibility of those storms.
+
 ## Daily hillslope chemistry, 2026-12-03
 
 The Linux CPython 3.12 interchange extension adds `hillslope_chemistry_to_parquet`

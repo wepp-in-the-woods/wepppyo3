@@ -55,3 +55,7 @@ While manual installation works, consider using `maturin` or a similar tool for 
 
 May this README serve our future selves well, and guide us (or save us) during the inevitable debugging sessions. May our code be bug-free and our coffee cups full. 🚀🐞☕
 
+
+Daily PRISM revision and precipitation scaling preserve a whitespace separator
+between all thirteen CLIGEN fields, including storm depths of 1000 mm or more.
+The calling application supplies the reference and hillslope monthly normals.

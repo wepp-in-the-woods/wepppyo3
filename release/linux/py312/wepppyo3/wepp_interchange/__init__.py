@@ -1,6 +1,7 @@
 from .wepp_interchange_rust import hbp_physical_day_calendar
 from .wepp_interchange_rust import roads_pass_geometry, roads_wat_geometry, roads_water_to_parquet
 from .wepp_interchange_rust import soil_anisotropy_values
+from .wepp_interchange_rust import palouse_surface_conductivity
 from .wepp_interchange_rust import ashpost_to_parquet
 from .wepp_interchange_rust import hillslope_watbal_wepp_ids, hillslope_watbal_to_parquet
 from .wepp_interchange_rust import totalwatsed3_to_parquet
@@ -83,10 +84,3 @@ __all__ = [
     "segment_single_ofe_slope",
     "segment_single_ofe_slope_at_breakpoints",
 ]
-
-
-def palouse_surface_conductivity(surface, source_mm_h, tillage):
-    """Return the adjusted Palouse surface conductivity in mm/h."""
-    from .wepp_interchange_rust import palouse_surface_conductivity as calculate
-
-    return calculate(surface, source_mm_h, tillage)

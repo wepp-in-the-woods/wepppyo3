@@ -1065,3 +1065,17 @@ to the Gregorian HBP release at `4b2828d46`. Build with
 `PYO3_PYTHON=/usr/bin/python3.12 cargo build --locked --offline --release -p wepp_interchange_rust`
 using the same workspace lock as the Gregorian release. The resulting shared
 object has SHA-256 `94da623c1a9747a73606f1cccd05de2ab5cc41dffca50327ecd63bbe86833164`.
+
+## Palouse surface conductivity, 2026-12-06
+
+The Linux CPython 3.12 interchange extension exposes `palouse_surface_conductivity` with the shipped daily chemistry and Gregorian HBP functions. Source revision `3bab7006abfeba0f3a90d5a38e72a8e0e71946e6` applies the Palouse kernel to the deployed daily chemistry revision `44dbe7e7204a626cfacbda6f427d4b8f71e0410e`. The package imports the new symbol directly so an incomplete extension fails at import. The extension SHA-256 is `b3ec18bc8f961b43b06bdc14f9dc76d28553f841bb8550005a6cf0c60160caf4`.
+
+A clean-target offline build reproduced the qualified object byte for byte on Forest with rustc/cargo 1.92.0, CPython 3.12.3 and the [build lock](palouse-conductivity-build.lock). From a fresh source checkout with Peridot available as the workspace's sibling dependency, copy this lock to `Cargo.lock`, then run:
+
+```bash
+PYO3_PYTHON=/usr/bin/python3.12 PYTHON_SYS_EXECUTABLE=/usr/bin/python3.12 \
+  cargo build --locked --offline --release -p wepp_interchange_rust
+sha256sum target/release/libwepp_interchange_rust.so
+```
+
+All 117 Rust library tests and all 189 native interchange Python tests passed. The WEPPpy preflight, daily chemistry and Palouse soil test selection passed 18 tests in the Forest batch worker image. Running WEPPpy's soil preparation with the packaged candidate at the worker UID/GID produced 1.91469 mm/h (conventional) and 17.15734 mm/h (mulch) from the same 32.4 mm/h surveyed topsoil. Every horizon below the 200 mm treatment boundary retained its conductivity.

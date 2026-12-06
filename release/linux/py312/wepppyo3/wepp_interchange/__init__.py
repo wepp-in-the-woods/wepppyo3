@@ -1,6 +1,7 @@
 from .wepp_interchange_rust import hbp_physical_day_calendar
 from .wepp_interchange_rust import roads_pass_geometry, roads_wat_geometry, roads_water_to_parquet
 from .wepp_interchange_rust import soil_anisotropy_values
+from .wepp_interchange_rust import palouse_surface_conductivity
 from .wepp_interchange_rust import ashpost_to_parquet
 from .wepp_interchange_rust import hillslope_watbal_wepp_ids, hillslope_watbal_to_parquet
 from .wepp_interchange_rust import totalwatsed3_to_parquet
@@ -33,6 +34,7 @@ from .wepp_interchange_rust import ag_fields_hillslope_element_files_to_parquet
 from .wepp_interchange_rust import ag_fields_hillslope_loss_files_to_parquet
 from .wepp_interchange_rust import ag_fields_hillslope_soil_files_to_parquet
 from .wepp_interchange_rust import ag_fields_hillslope_wat_files_to_parquet
+from .wepp_interchange_rust import hillslope_chemistry_to_parquet
 from .wepp_interchange_rust import catalog_scan
 from .wepp_interchange_rust import segment_single_ofe_slope
 from .wepp_interchange_rust import segment_single_ofe_slope_at_breakpoints
@@ -43,6 +45,7 @@ __all__ = [
     "roads_wat_geometry",
     "roads_water_to_parquet",
     "soil_anisotropy_values",
+    "palouse_surface_conductivity",
     "ashpost_to_parquet",
     "hillslope_watbal_wepp_ids",
     "hillslope_watbal_to_parquet",
@@ -76,6 +79,7 @@ __all__ = [
     "ag_fields_hillslope_loss_files_to_parquet",
     "ag_fields_hillslope_soil_files_to_parquet",
     "ag_fields_hillslope_wat_files_to_parquet",
+    "hillslope_chemistry_to_parquet",
     "catalog_scan",
     "segment_single_ofe_slope",
     "segment_single_ofe_slope_at_breakpoints",

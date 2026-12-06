@@ -27,6 +27,7 @@ mod calendar;
 mod catalog;
 mod chan_peak;
 mod chanwb;
+mod chemistry;
 mod chnwb;
 mod ebe;
 mod errors;
@@ -47,6 +48,7 @@ mod pass;
 mod pass_components;
 mod schema;
 mod soil;
+mod palouse_conductivity;
 mod soil_anisotropy;
 mod tc_out;
 mod totalwatsed;
@@ -1278,6 +1280,10 @@ fn segment_single_ofe_slope_at_breakpoints(
 
 #[pymodule]
 fn wepp_interchange_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(
+        palouse_conductivity::palouse_surface_conductivity,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(hill_hbp::hbp_physical_day_calendar, m)?)?;
     m.add_function(wrap_pyfunction!(
         soil_anisotropy::soil_anisotropy_values,
@@ -1335,6 +1341,10 @@ fn wepp_interchange_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(
         ag_fields_hillslope_wat_files_to_parquet,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        chemistry::hillslope_chemistry_to_parquet,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(catalog_scan, m)?)?;

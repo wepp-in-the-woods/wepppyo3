@@ -16,9 +16,9 @@ use crate::schema::VersionInfo;
 const MAGIC: &[u8; 8] = b"WFPHBP01";
 const FOOTER_MAGIC: &[u8; 8] = b"ENDHBP01";
 const SUPPORTED_MAJOR_V1: u16 = 1;
-const SUPPORTED_MINOR_V1: u16 = 0;
+const SUPPORTED_MINOR_V1: u16 = 1;
 const SUPPORTED_MAJOR_V2: u16 = 2;
-const SUPPORTED_MINOR_V2: u16 = 0;
+const SUPPORTED_MINOR_V2: u16 = 1;
 const SCALE_I64: f64 = 1e-9;
 const DIM_SCALAR: u8 = 0;
 const DIM_NOFE: u8 = 1;
@@ -1075,12 +1075,7 @@ fn parse_payload_into(
         return Err(parse_error(path, "payload and directory key mismatch"));
     }
 
-    let supported_payload_minor = match layout.schema_major {
-        SUPPORTED_MAJOR_V1 => SUPPORTED_MINOR_V1,
-        SUPPORTED_MAJOR_V2 => SUPPORTED_MINOR_V2,
-        _ => return Err(parse_error(path, "unsupported schema major")),
-    };
-    if payload_schema_minor > supported_payload_minor {
+    if payload_schema_minor != layout.schema_minor {
         return Err(parse_error(path, "unsupported payload minor"));
     }
 
@@ -1177,6 +1172,10 @@ fn parse_payload_into(
             row.gwdsv = scaled_i64(cursor.i64().map_err(|msg| parse_error(path, msg))?);
         }
         _ => unreachable!(),
+    }
+
+    if event_kind == 2 && payload_schema_minor == 1 {
+        read_source_components(&mut cursor).map_err(|msg| parse_error(path, msg))?;
     }
 
     let mut state_ids_seen: HashSet<u16> = HashSet::new();
@@ -1335,11 +1334,36 @@ pub fn hillslope_hbp_to_columns(
     Ok(out)
 }
 
+// Reporting retains the aggregate event columns. Consume and validate the
+// native routing operands before reading the daily state snapshots.
+fn read_source_components(cursor: &mut Cursor<'_>) -> Result<(), &'static str> {
+    match cursor.u8()? {
+        0 => Ok(()),
+        1 => {
+            let mut values = [0.0; 27];
+            for x in &mut values {
+                *x = cursor.f64()?;
+                if !x.is_finite() || *x < 0.0 || *x > f32::MAX as f64 {
+                    return Err("invalid runoff source components");
+                }
+            }
+            if values[2] == 0.0
+                || values[3..].iter().all(|&v| v == 0.0)
+                || (values[0] == 0.0 && values[1] != 0.0)
+            {
+                return Err("invalid runoff source components");
+            }
+            Ok(())
+        }
+        _ => Err("invalid source component flag"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        crc32c, expected_state_schema, hillslope_hbp_to_columns, EntryPayload, REQUIRED_STATE_IDS,
-        SUPPORTED_MAJOR_V1, SUPPORTED_MAJOR_V2,
+        crc32c, expected_state_schema, hillslope_hbp_to_columns, read_source_components, Cursor,
+        EntryPayload, REQUIRED_STATE_IDS, SUPPORTED_MAJOR_V1, SUPPORTED_MAJOR_V2,
     };
     use crate::ag_fields::Source as AgFieldsSource;
     use crate::errors::InterchangeError;
@@ -1735,6 +1759,31 @@ mod tests {
         put_u32_at(&mut fixture.bytes, fixture.footer_start + 8, 0);
         let file_crc = crc32c(&fixture.bytes);
         put_u32_at(&mut fixture.bytes, fixture.footer_start + 8, file_crc);
+    }
+
+    #[test]
+    fn validates_minor_one_source_components() {
+        let mut values = [0.0_f64; 27];
+        values[2] = 2.19;
+        values[26] = 0.01;
+        let encode = |values: &[f64]| {
+            let mut bytes = vec![1];
+            bytes.extend(values.iter().flat_map(|x| x.to_le_bytes()));
+            bytes
+        };
+        for (rain, peak) in [(0.0, 0.0), (1.0, 0.2)] {
+            values[0] = rain;
+            values[1] = peak;
+            let bytes = encode(&values);
+            let mut cursor = Cursor::new(&bytes, 0);
+            assert_eq!(read_source_components(&mut cursor), Ok(()));
+            assert_eq!(cursor.pos, bytes.len());
+        }
+        values[2] = f64::NAN;
+        for bytes in [encode(&values), vec![2], vec![1, 0]] {
+            assert!(read_source_components(&mut Cursor::new(&bytes, 0)).is_err());
+        }
+        assert_eq!(read_source_components(&mut Cursor::new(&[0], 0)), Ok(()));
     }
 
     #[test]

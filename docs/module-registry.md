@@ -177,7 +177,7 @@ objects are unchanged; this source repair is not native-model acceptance.
 
 The WEPP interchange bulk writers pack consecutive sources at large counts and report physical footer groups. The totalwatsed3 baseline and Roads readers index mixed groups by hillslope and preserve row-level identity filtering. Old single-source groups use their existing statistics fast path.
 
-Gregorian HBP exports validate the payload of each storage slot and omit synthetic day 366 from common years. The calendar identifier returned by `hbp_physical_day_calendar()` lets model hosts verify support before running. Legacy policy exports retain their original representation.
+Gregorian HBP exports validate the payload of each storage slot and omit synthetic day 366 from common years. The calendar identifier returned by `hbp_physical_day_calendar()` lets model hosts verify support before running. Legacy policy exports retain their original representation. The HBP reporting reader accepts minor versions 0 and 1. It validates the minor-1 EVENT source flag and the 27 rainfall and hourly return-flow operands before reading the state snapshots. Pass tables keep their existing aggregate runoff columns.
 
 The WEPP interchange module also decodes fixed-width daily hillslope chemistry.
 The caller supplies the physical simulation years and selected OFE layer counts.

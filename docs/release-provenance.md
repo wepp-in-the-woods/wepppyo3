@@ -1083,3 +1083,23 @@ sha256sum target/release/libwepp_interchange_rust.so
 ```
 
 All 117 Rust library tests and all 189 native interchange Python tests passed. The WEPPpy preflight, daily chemistry and Palouse soil test selection passed 18 tests in the Forest batch worker image. Running WEPPpy's soil preparation with the packaged candidate at the worker UID/GID produced 1.91469 mm/h (conventional) and 17.15734 mm/h (mulch) from the same 32.4 mm/h surveyed topsoil. Every horizon below the 200 mm treatment boundary retained its conductivity.
+
+## Hillslope pass minor-1 reporting, 2026-12-10
+
+Confirmed on Linux CPython 3.12.3 with Rust 1.92.0. The packaged interchange
+extension incorporates the decoder at `6bbb4c90d7e5379de2b00a756592f4f14dd04030`.
+Its SHA-256 is `99aab19b5c86d0407fa1e88460ef24e0bb9a1bcccbaa57bf213dc2bf8b2d28d4`.
+Rebuild with the same lock and offline release command as the Palouse package
+above. The Rust crate passed 118 library and 19 integration tests. All 189
+native interchange Python tests passed with the packaged extension.
+
+The Forest writer at `e12cd62bd` generated paired binary and ASCII files in
+the two cases of `tests/test_hbp_return_components.py`. The prior package
+rejected both binary files with `unsupported schema minor`. With the refreshed
+package on the Python path, WEPPpy's `run_wepp_hillslope_pass_interchange`
+wrote 3,288 physical days for late return flow and 1,095 for mixed runoff.
+The schema, dates, event types and hillslope IDs matched the ASCII conversions.
+Duration, runoff depth, runoff volume and peak flow agreed within the text
+precision (relative tolerance 0.00006, absolute tolerance 0.00000001).
+The same entry point exported all 14,245 physical days from the 1986-2024
+Palouse minor-0 shard. The public pass table retains its aggregate columns.

@@ -10,6 +10,7 @@ use pyo3::types::PyDict;
 
 use crate::errors::InterchangeError;
 use crate::floats::parse_required_float;
+use crate::hill_hbp::routing::RoutingShard;
 use crate::hill_pass::{hillslope_pass_to_columns, PassColumns};
 use crate::schema::VersionInfo;
 
@@ -42,14 +43,14 @@ pub struct WeightedPassSource {
 }
 
 #[derive(Clone, Debug)]
-struct WeightedPassHeader {
-    lines: Vec<String>,
-    climate_token: String,
-    years: i32,
-    start_year: i32,
-    modeled_area_m2: f64,
-    particle_diameters_m: [f64; 5],
-    phosphorus_values: [f64; 4],
+pub(crate) struct WeightedPassHeader {
+    pub(crate) lines: Vec<String>,
+    pub(crate) climate_token: String,
+    pub(crate) years: i32,
+    pub(crate) start_year: i32,
+    pub(crate) modeled_area_m2: f64,
+    pub(crate) particle_diameters_m: [f64; 5],
+    pub(crate) phosphorus_values: [f64; 4],
 }
 
 struct WeightedSourceData {
@@ -277,35 +278,35 @@ struct HydroTriangle {
 }
 
 #[derive(Clone, Debug)]
-struct CombinedRow {
-    components: Option<[f64; 27]>,
-    event: &'static str,
-    year: i16,
-    julian: i16,
-    dur: f64,
-    tcs: f64,
-    oalpha: f64,
-    runoff: f64,
-    runvol: f64,
-    sbrunf: f64,
-    sbrunv: f64,
-    drainq: f64,
-    drrunv: f64,
-    peakro: f64,
-    tdet: f64,
-    tdep: f64,
-    sedcon_1: f64,
-    sedcon_2: f64,
-    sedcon_3: f64,
-    sedcon_4: f64,
-    sedcon_5: f64,
-    clot: f64,
-    slot: f64,
-    saot: f64,
-    laot: f64,
-    sdot: f64,
-    gwbfv: f64,
-    gwdsv: f64,
+pub(crate) struct CombinedRow {
+    pub(crate) components: Option<[f64; 27]>,
+    pub(crate) event: &'static str,
+    pub(crate) year: i16,
+    pub(crate) julian: i16,
+    pub(crate) dur: f64,
+    pub(crate) tcs: f64,
+    pub(crate) oalpha: f64,
+    pub(crate) runoff: f64,
+    pub(crate) runvol: f64,
+    pub(crate) sbrunf: f64,
+    pub(crate) sbrunv: f64,
+    pub(crate) drainq: f64,
+    pub(crate) drrunv: f64,
+    pub(crate) peakro: f64,
+    pub(crate) tdet: f64,
+    pub(crate) tdep: f64,
+    pub(crate) sedcon_1: f64,
+    pub(crate) sedcon_2: f64,
+    pub(crate) sedcon_3: f64,
+    pub(crate) sedcon_4: f64,
+    pub(crate) sedcon_5: f64,
+    pub(crate) clot: f64,
+    pub(crate) slot: f64,
+    pub(crate) saot: f64,
+    pub(crate) laot: f64,
+    pub(crate) sdot: f64,
+    pub(crate) gwbfv: f64,
+    pub(crate) gwdsv: f64,
 }
 
 pub fn combine_hillslope_pass_files(
@@ -386,10 +387,39 @@ pub fn combine_weighted_hillslope_pass_files(
 
     let version = VersionInfo::new(1, 0);
     let mut sources = Vec::with_capacity(source_specs.len());
+    let hbp = out_pass.extension().is_some_and(|ext| ext == "hbp");
+    let mut template: Option<RoutingShard> = None;
     for source in source_specs {
-        let header = read_weighted_pass_header(&source.path)?;
-        let columns = hillslope_pass_to_columns(&source.path, None, &version)?;
-        validate_weighted_source_rows(&source.path, &columns)?;
+        let binary_source = source.path.extension().is_some_and(|ext| ext == "hbp");
+        if hbp != binary_source || (hbp && strategy != AG_FIELDS_STRATEGY) {
+            return Err(InterchangeError::parse(
+                &source.path,
+                None,
+                "Weighted PASS source and destination families must match the selected strategy",
+                None,
+            ));
+        }
+        let (header, mut columns) = if hbp {
+            let shard = RoutingShard::read(&source.path)?;
+            if let Some(first) = &template {
+                first.check_compatible(&shard, &source.path)?;
+            }
+            let decoded = shard.decode(&source.path)?;
+            if template.is_none() {
+                template = Some(shard);
+            }
+            decoded
+        } else {
+            (
+                read_weighted_pass_header(&source.path)?,
+                hillslope_pass_to_columns(&source.path, None, &version)?,
+            )
+        };
+        if strategy == AG_FIELDS_STRATEGY {
+            validate_routing_rows(&source.path, &mut columns)?;
+        } else {
+            validate_weighted_source_rows(&source.path, &columns)?;
+        }
         let scale = source.represented_area_m2 / header.modeled_area_m2;
         if !scale.is_finite() || scale < 0.0 {
             return Err(InterchangeError::parse(
@@ -416,24 +446,36 @@ pub fn combine_weighted_hillslope_pass_files(
     let combined_rows = (0..sources[0].columns.len())
         .map(|row_idx| combine_weighted_row(row_idx, &sources, target_area_m2))
         .collect::<Result<Vec<_>, _>>()?;
-    let output_header =
-        weighted_output_header(&sources[0].header, target_area_m2, output_climate_token)?;
     let temp_path = weighted_temp_path(out_pass);
-
     let result = (|| {
-        write_combined_pass(
-            &temp_path,
-            &output_header,
-            &combined_rows,
-            true,
-            sources[0].columns.components_v3,
-        )?;
+        let (reparsed_header, reparsed) = if let Some(shard) = template {
+            shard.write_weighted(
+                &temp_path,
+                out_pass,
+                &combined_rows,
+                target_area_m2,
+                output_climate_token,
+            )?;
+            RoutingShard::read(&temp_path)?.decode(&temp_path)?
+        } else {
+            let header =
+                weighted_output_header(&sources[0].header, target_area_m2, output_climate_token)?;
+            write_combined_pass(
+                &temp_path,
+                &header,
+                &combined_rows,
+                true,
+                sources[0].columns.components_v3,
+            )?;
+            (
+                read_weighted_pass_header(&temp_path)?,
+                hillslope_pass_to_columns(&temp_path, None, &version)?,
+            )
+        };
         File::open(&temp_path)
             .and_then(|file| file.sync_all())
             .map_err(|err| InterchangeError::io(&temp_path, err))?;
 
-        let reparsed = hillslope_pass_to_columns(&temp_path, None, &version)?;
-        let reparsed_header = read_weighted_pass_header(&temp_path)?;
         let mut diagnostics = build_weighted_diagnostics(
             &sources,
             &reparsed,
@@ -749,6 +791,31 @@ fn validate_weighted_calendars(sources: &[WeightedSourceData]) -> Result<(), Int
         }
     }
     Ok(())
+}
+
+// WEPP's single-precision sediment concentrations can carry negative subnormal residue.
+pub(crate) fn validate_routing_rows(
+    path: &Path,
+    columns: &mut PassColumns,
+) -> Result<(), InterchangeError> {
+    normalize_subnormal_sediment(columns);
+    validate_weighted_source_rows(path, columns)
+}
+
+fn normalize_subnormal_sediment(columns: &mut PassColumns) {
+    for class in [
+        &mut columns.sedcon_1,
+        &mut columns.sedcon_2,
+        &mut columns.sedcon_3,
+        &mut columns.sedcon_4,
+        &mut columns.sedcon_5,
+    ] {
+        for concentration in class {
+            if *concentration < 0.0 && *concentration > -f64::from(f32::MIN_POSITIVE) {
+                *concentration = 0.0;
+            }
+        }
+    }
 }
 
 fn validate_weighted_source_rows(
@@ -1087,7 +1154,8 @@ fn build_weighted_diagnostics(
     }
 
     let target_area_residual_m2 = reparsed_header.modeled_area_m2 - target_area_m2;
-    let target_area_budget_m2 = direct_serialization_budget(target_area_m2);
+    let hbp = out_pass.extension().is_some_and(|ext| ext == "hbp");
+    let target_area_budget_m2 = direct_serialization_budget(target_area_m2, hbp);
     if target_area_residual_m2.abs() > target_area_budget_m2 {
         return Err(InterchangeError::parse(
             out_pass,
@@ -1136,11 +1204,13 @@ fn build_weighted_diagnostics(
         for metric_idx in 0..CLOSURE_NAMES.len() {
             residuals[metric_idx] = output[metric_idx] - input[metric_idx];
             budgets[metric_idx] = if metric_idx < DIRECT_METRIC_COUNT {
-                direct_serialization_budget(input[metric_idx])
+                direct_serialization_budget(input[metric_idx], hbp)
             } else {
-                sediment_mass_serialization_budget(input[metric_idx], input[0])
+                sediment_mass_serialization_budget(input[metric_idx], input[0], hbp)
             };
-            if residuals[metric_idx].abs() > budgets[metric_idx] {
+            if !residuals[metric_idx].is_finite()
+                || residuals[metric_idx].abs() > budgets[metric_idx]
+            {
                 return Err(InterchangeError::parse(
                     out_pass,
                     None,
@@ -1237,17 +1307,26 @@ fn serialization_half_ulp(value: f64) -> f64 {
     0.5 * 10.0_f64.powi(value.abs().log10().floor() as i32 - 4)
 }
 
-fn direct_serialization_budget(value: f64) -> f64 {
-    serialization_half_ulp(value) + floating_point_budget(value)
+fn direct_serialization_budget(value: f64, hbp: bool) -> f64 {
+    let rounding = if hbp {
+        0.5e-9
+    } else {
+        serialization_half_ulp(value)
+    };
+    rounding + floating_point_budget(value)
 }
 
-fn sediment_mass_serialization_budget(mass: f64, volume: f64) -> f64 {
+fn sediment_mass_serialization_budget(mass: f64, volume: f64, hbp: bool) -> f64 {
     if mass == 0.0 || volume == 0.0 {
         return floating_point_budget(mass);
     }
     let concentration = mass / volume;
-    let concentration_budget = direct_serialization_budget(concentration);
-    let volume_budget = direct_serialization_budget(volume);
+    let concentration_budget = if hbp {
+        floating_point_budget(concentration)
+    } else {
+        direct_serialization_budget(concentration, false)
+    };
+    let volume_budget = direct_serialization_budget(volume, hbp);
     volume.abs() * concentration_budget
         + concentration.abs() * volume_budget
         + concentration_budget * volume_budget

@@ -1,3 +1,4 @@
+from .wepp_interchange_rust import ag_fields_hbp_header
 from .wepp_interchange_rust import hbp_physical_day_calendar
 from .wepp_interchange_rust import roads_pass_geometry, roads_wat_geometry, roads_water_to_parquet
 from .wepp_interchange_rust import soil_anisotropy_values
@@ -61,6 +62,7 @@ __all__ = [
     "watershed_tc_out_to_parquet",
     "hillslope_pass_to_columns",
     "combine_hillslope_pass_files",
+    "ag_fields_hbp_header",
     "combine_weighted_hillslope_pass_files",
     "hillslope_ebe_to_columns",
     "hillslope_element_to_columns",

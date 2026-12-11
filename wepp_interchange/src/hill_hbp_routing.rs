@@ -286,8 +286,17 @@ fn encode_day(
         for x in [r.tdet, r.tdep] {
             day.extend(fixed(x, path)?);
         }
+        let volume = scaled_i64(i64::from_le_bytes(fixed(r.runvol, path)?));
+        let concentrations = [r.sedcon_1, r.sedcon_2, r.sedcon_3, r.sedcon_4, r.sedcon_5];
+        if volume == 0.0 && r.runvol > 0.0 && concentrations.iter().any(|c| *c > 0.0) {
+            return Err(parse_error(
+                path,
+                "Positive sediment mass cannot be encoded at zero HBP runoff volume",
+            ));
+        }
+        let adjustment = if volume > 0.0 { r.runvol / volume } else { 1.0 };
         for values in [
-            [r.sedcon_1, r.sedcon_2, r.sedcon_3, r.sedcon_4, r.sedcon_5],
+            concentrations.map(|c| c * adjustment),
             [r.clot, r.slot, r.saot, r.laot, r.sdot],
         ] {
             day.extend(5u32.to_le_bytes());

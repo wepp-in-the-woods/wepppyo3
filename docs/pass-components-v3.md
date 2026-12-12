@@ -6,7 +6,7 @@ extends existing Roads and AgFields composition, not the model routing equations
 ## Compatibility
 
 Read legacy and WEPP_PASS_COMPONENTS 3 files. Reject experimental v1/v2 and
-unknown versions. All sources in a combine call must use the same version;
+unknown versions. For ASCII PASS, all sources in a combine call must use the same version;
 regenerate inputs with the selected build rather than mixing releases. Keep
 public column/Parquet schemas unchanged. Preserve internal component operands
 through composition and emit SRC3 after every EVENT in an extended file.
@@ -40,3 +40,15 @@ unchanged legacy tests. Exercise generated same-build combined files through
 the native watershed path. Never strip the component extension as a fallback.
 Mutation and disturbed-parameterization studies remain pre-deployment checks
 owned by Roger; release and vendoring do not authorize deployment.
+
+
+## Binary AgFields watershed inputs
+
+WEPP reads each HBP shard's supported minor independently. AgFields accepts
+minor 0 and 1 within a common major and preserves the registry, calendar,
+date, and physical-header compatibility checks. On each combined event an
+unsplit contributor supplies its measured total runoff and peak. A contributor
+with a component record supplies its separate operands. Zero represented area
+contributes no flow. Emit minor 1 only when at least one combined event carries
+components. Write the selected minor to the shard and every daily payload,
+including padding. The input snapshot is decoded with its own minor.

@@ -1103,3 +1103,11 @@ Duration, runoff depth, runoff volume and peak flow agreed within the text
 precision (relative tolerance 0.00006, absolute tolerance 0.00000001).
 The same entry point exported all 14,245 physical days from the 1986-2024
 Palouse minor-0 shard. The public pass table retains its aggregate columns.
+
+### Hangman AgFields mixed HBP minor versions
+
+The Linux py312 interchange SHA-256 is
+`eb5589348303e39d99b8095ac68951c56d1cdca74023ba1408abc80c450d0523`.
+The native routing combiner accepts supported minor versions in a common major.
+The Hangman 2.0 field and 2.1 background shards produced 2.0 at zero background
+share and 2.1 at 40% background share in both orders and both Kcb scenarios.

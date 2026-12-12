@@ -46,7 +46,6 @@ impl RoutingShard {
     pub fn check_compatible(&self, other: &Self, path: &Path) -> Result<()> {
         let (a, b) = (&self.layout, &other.layout);
         if a.schema_major != b.schema_major
-            || a.schema_minor != b.schema_minor
             || a.metadata.registry != b.metadata.registry
             || a.metadata.calendar != b.metadata.calendar
             || a.metadata.compatibility != b.metadata.compatibility
@@ -113,7 +112,9 @@ impl RoutingShard {
     ) -> Result<()> {
         let l = &self.layout;
         let m = &l.metadata;
+        let output_minor = u16::from(rows.iter().any(|row| row.components.is_some()));
         let mut file = self.data[..m.producer_offset].to_vec();
+        file[10..12].copy_from_slice(&output_minor.to_le_bytes());
         let parent_id = extract_wepp_id(target)?;
         for label in ["wepppyo3/agfields-routing", &format!("H{parent_id}")] {
             file.extend(size(label.len(), path)?.to_le_bytes());
@@ -152,7 +153,7 @@ impl RoutingShard {
             let source = self.payload(e);
             let padding =
                 l.gregorian_calendar && e.julian_day == 366 && !is_leap_year(e.calendar_year);
-            let (kind, day) = if padding {
+            let (kind, mut day) = if padding {
                 (0, source.to_vec())
             } else {
                 let row = rows
@@ -161,8 +162,9 @@ impl RoutingShard {
                 if (i32::from(row.year), row.julian as u16) != (e.calendar_year, e.julian_day) {
                     return Err(parse_error(path, "Combined HBP date mismatch"));
                 }
-                encode_day(source, e, row, l.schema_minor, path)?
+                encode_day(source, e, row, l.schema_minor, output_minor, path)?
             };
+            day[11..13].copy_from_slice(&output_minor.to_le_bytes());
             directory.extend(&source[..10]);
             directory.push(kind);
             if v2 {
@@ -243,7 +245,8 @@ fn encode_day(
     source: &[u8],
     e: &DirectoryEntry,
     r: &CombinedRow,
-    minor: u16,
+    source_minor: u16,
+    output_minor: u16,
     path: &Path,
 ) -> Result<(u8, Vec<u8>)> {
     let kind = match r.event {
@@ -261,7 +264,7 @@ fn encode_day(
             2 => 12 * 8 + 2 * (4 + 5 * 8) + 16,
             _ => return Err(parse_error(path, "Invalid HBP source event")),
         };
-    if e.event_kind == 2 && minor == 1 {
+    if e.event_kind == 2 && source_minor == 1 {
         state_start += match source.get(state_start) {
             Some(0) => 1,
             Some(1) => 1 + 27 * 8,
@@ -308,7 +311,7 @@ fn encode_day(
     for x in [r.gwbfv, r.gwdsv] {
         day.extend(fixed(x, path)?);
     }
-    if kind == 2 && minor == 1 {
+    if kind == 2 && output_minor == 1 {
         day.push(u8::from(r.components.is_some()));
         if let Some(values) = r.components {
             for x in values {

@@ -441,7 +441,7 @@ pub fn combine_weighted_hillslope_pass_files(
     }
 
     validate_weighted_headers(&sources, strategy)?;
-    validate_weighted_calendars(&sources)?;
+    validate_weighted_calendars(&sources, hbp)?;
 
     let combined_rows = (0..sources[0].columns.len())
         .map(|row_idx| combine_weighted_row(row_idx, &sources, target_area_m2))
@@ -738,7 +738,10 @@ fn validate_weighted_headers(
     Ok(())
 }
 
-fn validate_weighted_calendars(sources: &[WeightedSourceData]) -> Result<(), InterchangeError> {
+fn validate_weighted_calendars(
+    sources: &[WeightedSourceData],
+    hbp: bool,
+) -> Result<(), InterchangeError> {
     if sources[0].columns.len() == 0 {
         return Err(InterchangeError::parse(
             &sources[0].source.path,
@@ -749,11 +752,13 @@ fn validate_weighted_calendars(sources: &[WeightedSourceData]) -> Result<(), Int
     }
     let base = &sources[0];
     for source in sources.iter().skip(1) {
-        require_same_components(
-            base.columns.components_v3,
-            source.columns.components_v3,
-            &source.source.path,
-        )?;
+        if !hbp {
+            require_same_components(
+                base.columns.components_v3,
+                source.columns.components_v3,
+                &source.source.path,
+            )?;
+        }
         if source.columns.len() != base.columns.len() {
             return Err(InterchangeError::parse(
                 &source.source.path,
@@ -2287,6 +2292,79 @@ mod tests {
         ));
         fs::create_dir_all(&dir).expect("failed to create temp directory");
         dir
+    }
+
+    #[test]
+    fn mixed_hbp_minors_follow_contributing_components_in_both_orders() {
+        let dir = make_temp_dir("mixed_minors");
+        let original = dir.join("H1.hbp");
+        fs::write(
+            &original,
+            include_bytes!("../tests/fixtures/agfields-routing/H1.hbp"),
+        )
+        .unwrap();
+        let shard = RoutingShard::read(&original).unwrap();
+        let (header, columns) = shard.decode(&original).unwrap();
+        assert!(!columns.components_v3);
+        let area = header.modeled_area_m2;
+        let plain = WeightedPassSource {
+            source_id: "plain".into(),
+            path: original,
+            represented_area_m2: area,
+        };
+        let inputs = [WeightedSourceData {
+            source: plain.clone(),
+            header,
+            columns,
+            scale: 1.0,
+        }];
+        let mut rows: Vec<_> = (0..inputs[0].columns.len())
+            .map(|i| combine_weighted_row(i, &inputs, area).unwrap())
+            .collect();
+        let index = rows.iter().position(|row| row.runvol > 0.0).unwrap();
+        let mut component = [0.0; 27];
+        component[2] = rows[index].runvol;
+        component[3] = 1.0;
+        rows[index].components = Some(component);
+        let extended = dir.join("H2.hbp");
+        shard
+            .write_weighted(&extended, &extended, &rows, area, "p2.cli")
+            .unwrap();
+        let target = dir.join("H3.hbp");
+        for share in [0.0, 0.5] {
+            let mut a = plain.clone();
+            a.represented_area_m2 = (1.0 - share) * area;
+            let b = WeightedPassSource {
+                source_id: "mixed".into(),
+                path: extended.clone(),
+                represented_area_m2: share * area,
+            };
+            for sources in [[a.clone(), b.clone()], [b.clone(), a.clone()]] {
+                combine_weighted_hillslope_pass_files(
+                    &sources,
+                    &target,
+                    area,
+                    "p3.cli",
+                    AG_FIELDS_STRATEGY,
+                )
+                .unwrap();
+                let (_, result) = RoutingShard::read(&target)
+                    .unwrap()
+                    .decode(&target)
+                    .unwrap();
+                assert_eq!(result.components_v3, share > 0.0);
+                assert_eq!(
+                    result.components.iter().flatten().count(),
+                    usize::from(share > 0.0)
+                );
+                if share > 0.0 {
+                    let c = result.components[index].unwrap();
+                    assert_eq!(c[0], (1.0 - share) * rows[index].runvol);
+                    assert_eq!(c[2], share * rows[index].runvol);
+                    assert_eq!(c[3], c[2]);
+                }
+            }
+        }
     }
 
     fn write_pass(path: &Path, data_lines: &[String]) {

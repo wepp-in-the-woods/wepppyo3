@@ -77,6 +77,7 @@ struct PayloadBlockEntry {
 }
 
 struct Layout {
+    producer: String,
     gregorian_calendar: bool,
     schema_major: u16,
     schema_minor: u16,
@@ -404,7 +405,7 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
     if artifact_role != 1 {
         return Err(parse_error(path, "unsupported artifact role"));
     }
-    let _producer = cursor.string().map_err(|msg| parse_error(path, msg))?;
+    let producer = cursor.string().map_err(|msg| parse_error(path, msg))?;
     let _run_id = cursor.string().map_err(|msg| parse_error(path, msg))?;
     let _created_utc = cursor.string().map_err(|msg| parse_error(path, msg))?;
     let _unit_policy_id = cursor.string().map_err(|msg| parse_error(path, msg))?;
@@ -652,6 +653,7 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
                 gregorian_calendar,
                 schema_major,
                 schema_minor,
+                producer,
                 begin_year,
                 npart,
                 nofe,
@@ -903,6 +905,7 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
                 gregorian_calendar,
                 schema_major,
                 schema_minor,
+                producer,
                 begin_year,
                 npart,
                 nofe,
@@ -996,6 +999,49 @@ impl HbpRow {
     }
 }
 
+// Older Rust shards used one producer string for two different minor-1
+// profiles. Their registry has 12 layer matrices, 13 OFE vectors and a
+// scalar. Every snapshot has 11 header bytes and 4 per dimension.
+// The rest is 16 groundwater bytes plus a 1/217-byte Forest source record
+// or two counted 24-element f64 arrays. Never probe arbitrary flux bytes.
+fn historic_hourly(
+    tail: usize,
+    ofes: u64,
+    layers: u64,
+    states: usize,
+) -> Result<bool, &'static str> {
+    if states != 26 {
+        return Err("unexpected historical Rust state count");
+    }
+    let (ofes, layers) = (u128::from(ofes), u128::from(layers));
+    let snapshots = 12 * (19 + 8 * ofes * layers) + 13 * (15 + 8 * ofes) + 19;
+    match (tail as u128).checked_sub(snapshots) {
+        Some(408) => Ok(true),
+        Some(17 | 233) => Ok(false),
+        _ => Err("invalid historical Rust EVENT length"),
+    }
+}
+
+fn read_hourly(cursor: &mut Cursor<'_>) -> Result<(), &'static str> {
+    for series in 0..2 {
+        if cursor.u32()? != 24 {
+            return Err("hourly EVENT requires 24 slots");
+        }
+        let mut positive = false;
+        for _ in 0..24 {
+            let x = cursor.f64()?;
+            if !x.is_finite() || x < 0. {
+                return Err("invalid hourly EVENT");
+            }
+            positive |= x > 0.;
+        }
+        if series == 0 && !positive {
+            return Err("hourly EVENT has no water");
+        }
+    }
+    Ok(())
+}
+
 fn parse_payload_into(
     data: &[u8],
     entry: &DirectoryEntry,
@@ -1004,6 +1050,7 @@ fn parse_payload_into(
     lookup: Option<&CalendarLookup>,
     out: &mut PassColumns,
     wepp_id: i32,
+    profile: &mut Option<bool>,
 ) -> Result<(), InterchangeError> {
     let payload = match entry.payload {
         EntryPayload::SchemaV1 {
@@ -1168,13 +1215,38 @@ fn parse_payload_into(
             row.laot = *fraction_values.get(3).unwrap_or(&0.0);
             row.sdot = *fraction_values.get(4).unwrap_or(&0.0);
 
+            if layout.schema_major == 2 && payload_schema_minor == 1 {
+                let hourly = match layout.producer.as_str() {
+                    "openwepp-hillslope-cli"
+                    | "wepp-forest/hourly-v1"
+                    | "wepp-forest-rs/hourly-v1" => true,
+                    "wepp-forest-rs" => historic_hourly(
+                        payload.len() - cursor.pos,
+                        layout.nofe.into(),
+                        layout.max_layers.into(),
+                        state_snapshot_count,
+                    )
+                    .map_err(|msg| parse_error(path, msg))?,
+                    _ => false,
+                };
+                if profile
+                    .replace(hourly)
+                    .is_some_and(|previous| previous != hourly)
+                {
+                    return Err(parse_error(path, "mixed EVENT layouts in one shard"));
+                }
+                if hourly {
+                    read_hourly(&mut cursor).map_err(|msg| parse_error(path, msg))?;
+                }
+            }
+
             row.gwbfv = scaled_i64(cursor.i64().map_err(|msg| parse_error(path, msg))?);
             row.gwdsv = scaled_i64(cursor.i64().map_err(|msg| parse_error(path, msg))?);
         }
         _ => unreachable!(),
     }
 
-    if event_kind == 2 && payload_schema_minor == 1 {
+    if event_kind == 2 && payload_schema_minor == 1 && *profile != Some(true) {
         read_source_components(&mut cursor).map_err(|msg| parse_error(path, msg))?;
     }
 
@@ -1319,6 +1391,7 @@ pub fn hillslope_hbp_to_columns(
     );
 
     let mut out = PassColumns::new();
+    let mut profile = None;
     for entry in &layout.entries {
         parse_payload_into(
             &data,
@@ -1328,6 +1401,7 @@ pub fn hillslope_hbp_to_columns(
             lookup.as_ref(),
             &mut out,
             wepp_id,
+            &mut profile,
         )?;
     }
 
@@ -1759,6 +1833,38 @@ mod tests {
         put_u32_at(&mut fixture.bytes, fixture.footer_start + 8, 0);
         let file_crc = crc32c(&fixture.bytes);
         put_u32_at(&mut fixture.bytes, fixture.footer_start + 8, file_crc);
+    }
+
+    #[test]
+    fn hourly_series_end_before_groundwater() {
+        let mut data = vec![];
+        for value in [1.25_f64, 0.] {
+            put_u32(&mut data, 24);
+            for _ in 0..24 {
+                data.extend(value.to_le_bytes());
+            }
+        }
+        let mut cursor = Cursor::new(&data, 0);
+        super::read_hourly(&mut cursor).unwrap();
+        assert_eq!(cursor.pos, 392);
+        for index in [0, 196] {
+            let mut wrong = data.clone();
+            wrong[index] = 23;
+            assert!(super::read_hourly(&mut Cursor::new(&wrong, 0)).is_err());
+            for bad in [-1., f64::INFINITY, f64::NAN] {
+                let mut wrong = data.clone();
+                wrong[index + 4..index + 12].copy_from_slice(&bad.to_le_bytes());
+                assert!(super::read_hourly(&mut Cursor::new(&wrong, 0)).is_err());
+            }
+        }
+        let states = 12 * (19 + 8 * 3 * 10) + 13 * (15 + 8 * 3) + 19;
+        for (size, expected) in [(408, true), (17, false), (233, false)] {
+            assert_eq!(
+                super::historic_hourly(states + size, 3, 10, 26),
+                Ok(expected)
+            );
+        }
+        assert!(super::historic_hourly(states + 407, 3, 10, 26).is_err());
     }
 
     #[test]

@@ -700,6 +700,15 @@ fn combine_hillslope_pass_files(
 }
 
 #[pyfunction]
+fn ag_fields_hbp_header(path: String) -> PyResult<(String, f64)> {
+    let path = std::path::Path::new(&path);
+    let shard = hill_hbp::routing::RoutingShard::read(path).map_err(to_py_err)?;
+    let (_, mut columns) = shard.decode(path).map_err(to_py_err)?;
+    hill_pass_combine::validate_routing_rows(path, &mut columns).map_err(to_py_err)?;
+    Ok(shard.header())
+}
+
+#[pyfunction]
 #[pyo3(signature = (sources, out_pass, target_area_m2, output_climate_token, strategy="ag_fields_v1"))]
 fn combine_weighted_hillslope_pass_files(
     sources: Vec<(String, String, f64)>,
@@ -1284,6 +1293,7 @@ fn wepp_interchange_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         palouse_conductivity::palouse_surface_conductivity,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(ag_fields_hbp_header, m)?)?;
     m.add_function(wrap_pyfunction!(hill_hbp::hbp_physical_day_calendar, m)?)?;
     m.add_function(wrap_pyfunction!(
         soil_anisotropy::soil_anisotropy_values,

@@ -1103,3 +1103,40 @@ Duration, runoff depth, runoff volume and peak flow agreed within the text
 precision (relative tolerance 0.00006, absolute tolerance 0.00000001).
 The same entry point exported all 14,245 physical days from the 1986-2024
 Palouse minor-0 shard. The public pass table retains its aggregate columns.
+
+### Hangman AgFields mixed HBP minor versions
+
+The Linux py312 interchange SHA-256 is
+`eb5589348303e39d99b8095ac68951c56d1cdca74023ba1408abc80c450d0523`.
+The native routing combiner accepts supported minor versions in a common major.
+The Hangman 2.0 field and 2.1 background shards produced 2.0 at zero background
+share and 2.1 at 40% background share in both orders and both Kcb scenarios.
+
+## Hourly HBP reporting with AgFields routing, 2026-12-15
+
+Confirmed on Linux with CPython 3.12.3 and Rust 1.92.0. This release combines
+the reporting decoder from `488137c9cddbb083dac624e534958c847f7adb23` with
+the AgFields routing package from `3d17a9df643a32a7fe08e0a2244465fa5c320479`.
+The packaged wepp_interchange_rust.so SHA-256 is
+`0803db0fbea346792760eff535a1912010027d3f17c4739f41598874c49133ba`.
+Use the [build lock](palouse-conductivity-build.lock) as Cargo.lock in a
+fresh checkout with Peridot available as a sibling.
+
+```bash
+export PYO3_PYTHON=/usr/bin/python3.12 PYTHON_SYS_EXECUTABLE=/usr/bin/python3.12
+cargo build --locked --offline --release -p wepp_interchange_rust
+sha256sum target/release/libwepp_interchange_rust.so
+cargo test --locked --offline -p wepp_interchange_rust
+PYTHONPATH="$PWD/release/linux/py312" python3.12 -m pytest -q tests/wepp_interchange
+```
+
+The Rust crate passed 122 library and 19 integration tests. All 189 Python
+interchange tests passed with the packaged library. On WEPPpy `1130b8bef`,
+the previous package rejected the hourly Forest H1 input with
+`unsupported state representation`. The updated package converted all 14
+Forest and Rust files in the Forest hourly-event reporting log to Snappy
+Parquet with matching physical days, runoff totals and deposition ranges.
+The [paired regression](../wepp_interchange/tests/fixtures/hourly-reporting/README.md)
+checks the two profiles on the same 1,095 dates. The weighted AgFields
+writer continues to support daily and source-component inputs. It rejects
+hourly events because its output cannot preserve their hourly series.

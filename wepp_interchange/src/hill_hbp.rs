@@ -13,6 +13,9 @@ use crate::errors::InterchangeError;
 use crate::hill_pass::{extract_wepp_id, PassColumns};
 use crate::schema::VersionInfo;
 
+#[path = "hill_hbp_routing.rs"]
+pub(crate) mod routing;
+
 const MAGIC: &[u8; 8] = b"WFPHBP01";
 const FOOTER_MAGIC: &[u8; 8] = b"ENDHBP01";
 const SUPPORTED_MAJOR_V1: u16 = 1;
@@ -78,6 +81,7 @@ struct PayloadBlockEntry {
 
 struct Layout {
     producer: String,
+    metadata: routing::RoutingMetadata,
     gregorian_calendar: bool,
     schema_major: u16,
     schema_minor: u16,
@@ -194,6 +198,9 @@ impl<'a> Cursor<'a> {
             self.data[self.pos + 7],
         ]);
         self.pos += 8;
+        if !value.is_finite() {
+            return Err("non-finite HBP numeric value");
+        }
         Ok(value)
     }
 
@@ -405,8 +412,10 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
     if artifact_role != 1 {
         return Err(parse_error(path, "unsupported artifact role"));
     }
+    let producer_offset = cursor.pos;
     let producer = cursor.string().map_err(|msg| parse_error(path, msg))?;
     let _run_id = cursor.string().map_err(|msg| parse_error(path, msg))?;
+    let created_offset = cursor.pos;
     let _created_utc = cursor.string().map_err(|msg| parse_error(path, msg))?;
     let _unit_policy_id = cursor.string().map_err(|msg| parse_error(path, msg))?;
     let _state_registry_id = cursor.raw(32).map_err(|msg| parse_error(path, msg))?;
@@ -423,6 +432,7 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
         return Err(parse_error(path, "header crc mismatch"));
     }
 
+    let identity_offset = cursor.pos;
     let _hillslope_id = cursor.u32().map_err(|msg| parse_error(path, msg))?;
     let nyear = cursor.u32().map_err(|msg| parse_error(path, msg))?;
     let begin_year = cursor.i32().map_err(|msg| parse_error(path, msg))?;
@@ -434,11 +444,13 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
     let _event_enum_version = cursor.u16().map_err(|msg| parse_error(path, msg))?;
     let simulation_mode = cursor.u8().map_err(|msg| parse_error(path, msg))?;
 
-    let _climate_file_name = cursor.string().map_err(|msg| parse_error(path, msg))?;
-    let _hillslope_area_i64 = cursor.i64().map_err(|msg| parse_error(path, msg))?;
+    let climate_offset = cursor.pos;
+    let climate_token = cursor.string().map_err(|msg| parse_error(path, msg))?;
+    let area = cursor.i64().map_err(|msg| parse_error(path, msg))?;
     let particle_count = cursor.u32().map_err(|msg| parse_error(path, msg))? as usize;
+    let mut particles = Vec::new();
     for _ in 0..particle_count {
-        let _ = cursor.f64().map_err(|msg| parse_error(path, msg))?;
+        particles.push(cursor.f64().map_err(|msg| parse_error(path, msg))?);
     }
     if particle_count != npart {
         return Err(parse_error(path, "event sediment count mismatch"));
@@ -448,6 +460,20 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
     let _bfp = cursor.f64().map_err(|msg| parse_error(path, msg))?;
     let _scp = cursor.f64().map_err(|msg| parse_error(path, msg))?;
 
+    let metadata = routing::RoutingMetadata {
+        producer_offset,
+        created_offset,
+        identity_offset,
+        climate_offset,
+        climate_end: climate_offset + 4 + climate_token.len() + 8,
+        climate_token,
+        area: scaled_i64(area),
+        particles,
+        phosphorus: [_srp, _slfp, _bfp, _scp],
+        compatibility: _compatibility_id.to_vec(),
+        calendar: calendar_policy_id,
+        registry: _state_registry_id.to_vec(),
+    };
     let year_count = cursor.u32().map_err(|msg| parse_error(path, msg))?;
     let mut years = Vec::with_capacity(year_count as usize);
     for _ in 0..year_count {
@@ -650,6 +676,7 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
             }
 
             Ok(Layout {
+                metadata,
                 gregorian_calendar,
                 schema_major,
                 schema_minor,
@@ -902,6 +929,7 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
             }
 
             Ok(Layout {
+                metadata,
                 gregorian_calendar,
                 schema_major,
                 schema_minor,
@@ -1246,9 +1274,11 @@ fn parse_payload_into(
         _ => unreachable!(),
     }
 
-    if event_kind == 2 && payload_schema_minor == 1 && *profile != Some(true) {
-        read_source_components(&mut cursor).map_err(|msg| parse_error(path, msg))?;
-    }
+    let components = if event_kind == 2 && payload_schema_minor == 1 && *profile != Some(true) {
+        read_source_components(&mut cursor).map_err(|msg| parse_error(path, msg))?
+    } else {
+        None
+    };
 
     let mut state_ids_seen: HashSet<u16> = HashSet::new();
 
@@ -1355,6 +1385,8 @@ fn parse_payload_into(
         }
         return Ok(());
     }
+    out.components_v3 = layout.schema_minor == 1 && *profile != Some(true);
+    out.components.push(components);
     row.push_into(out, wepp_id);
     Ok(())
 }
@@ -1410,9 +1442,9 @@ pub fn hillslope_hbp_to_columns(
 
 // Reporting retains the aggregate event columns. Consume and validate the
 // native routing operands before reading the daily state snapshots.
-fn read_source_components(cursor: &mut Cursor<'_>) -> Result<(), &'static str> {
+fn read_source_components(cursor: &mut Cursor<'_>) -> Result<Option<[f64; 27]>, &'static str> {
     match cursor.u8()? {
-        0 => Ok(()),
+        0 => Ok(None),
         1 => {
             let mut values = [0.0; 27];
             for x in &mut values {
@@ -1427,7 +1459,7 @@ fn read_source_components(cursor: &mut Cursor<'_>) -> Result<(), &'static str> {
             {
                 return Err("invalid runoff source components");
             }
-            Ok(())
+            Ok(Some(values))
         }
         _ => Err("invalid source component flag"),
     }
@@ -1882,14 +1914,14 @@ mod tests {
             values[1] = peak;
             let bytes = encode(&values);
             let mut cursor = Cursor::new(&bytes, 0);
-            assert_eq!(read_source_components(&mut cursor), Ok(()));
+            assert_eq!(read_source_components(&mut cursor), Ok(Some(values)));
             assert_eq!(cursor.pos, bytes.len());
         }
         values[2] = f64::NAN;
         for bytes in [encode(&values), vec![2], vec![1, 0]] {
             assert!(read_source_components(&mut Cursor::new(&bytes, 0)).is_err());
         }
-        assert_eq!(read_source_components(&mut Cursor::new(&[0], 0)), Ok(()));
+        assert_eq!(read_source_components(&mut Cursor::new(&[0], 0)), Ok(None));
     }
 
     #[test]
@@ -2010,6 +2042,74 @@ mod tests {
         assert_eq!(out.julian[0], 1);
         assert_eq!(out.julian[365], 366);
         assert_eq!(out.year[0], 2004);
+    }
+
+    #[test]
+    fn hourly_and_source_profiles_report_the_same_daily_water_and_sediment() {
+        let hourly = write_temp_hbp(include_bytes!(
+            "../tests/fixtures/hourly-reporting/hourly.hbp"
+        ));
+        let sources = write_temp_hbp(include_bytes!(
+            "../tests/fixtures/hourly-reporting/sources.hbp"
+        ));
+        let version = VersionInfo::new(7, 0);
+        let a = hillslope_hbp_to_columns(&hourly, None, &version).unwrap();
+        let b = hillslope_hbp_to_columns(&sources, None, &version).unwrap();
+        assert_eq!(a.len(), 1095);
+        assert_eq!(a.runvol, b.runvol);
+        assert_eq!(a.gwbfv, b.gwbfv);
+        assert_eq!(a.gwdsv, b.gwdsv);
+        assert_eq!(a.sedcon_1, b.sedcon_1);
+        assert!(a.sedcon_1.iter().any(|&x| x > 0.));
+        assert!(!a.components_v3 && a.components.iter().all(Option::is_none));
+        assert!(b.components_v3 && b.components.iter().any(Option::is_some));
+
+        let src = super::routing::RoutingShard::read(&sources).unwrap();
+        assert_eq!(src.decode(&sources).unwrap().1.components, b.components);
+        let timed = super::routing::RoutingShard::read(&hourly).unwrap();
+        let err = timed
+            .decode(&hourly)
+            .err()
+            .expect("must preserve hourly timing");
+        assert_parse_message(err, "daily or source-component HBP inputs");
+    }
+
+    #[test]
+    fn weighted_routing_preserves_distinct_source_volumes() {
+        use crate::hill_pass_combine::{combine_weighted_hillslope_pass_files, WeightedPassSource};
+        let first = write_temp_hbp(include_bytes!("../tests/fixtures/agfields-routing/H1.hbp"));
+        let second = first.with_file_name("H2.hbp");
+        fs::write(
+            &second,
+            include_bytes!("../tests/fixtures/agfields-routing/H2.hbp"),
+        )
+        .unwrap();
+        let target = first.with_file_name("H3.hbp");
+        let mut sources = Vec::new();
+        let mut expected = vec![0.0; 366];
+        for (path, share) in [(&first, 0.4), (&second, 0.6)] {
+            let shard = super::routing::RoutingShard::read(path).unwrap();
+            let (header, columns) = shard.decode(path).unwrap();
+            let area = 28800.0 * share;
+            for (total, volume) in expected.iter_mut().zip(columns.runvol) {
+                *total += volume * area / header.modeled_area_m2;
+            }
+            sources.push(WeightedPassSource {
+                source_id: path.display().to_string(),
+                path: path.clone(),
+                represented_area_m2: area,
+            });
+        }
+        combine_weighted_hillslope_pass_files(&sources, &target, 28800.0, "p3.cli", "ag_fields_v1")
+            .unwrap();
+        let result = super::routing::RoutingShard::read(&target).unwrap();
+        let (header, rows) = result.decode(&target).unwrap();
+        assert_eq!(header.climate_token, "p3.cli");
+        assert_eq!(rows.runvol.len(), expected.len());
+        assert!(expected.iter().any(|v| *v > 0.0));
+        for (actual, wanted) in rows.runvol.iter().zip(expected) {
+            assert!((actual - wanted).abs() < 0.51e-9);
+        }
     }
 
     #[test]

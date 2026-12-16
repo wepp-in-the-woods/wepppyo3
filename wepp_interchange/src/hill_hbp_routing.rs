@@ -26,10 +26,18 @@ pub(crate) struct RoutingShard {
 
 type Result<T> = std::result::Result<T, InterchangeError>;
 
+const WEIGHTED_INPUT_ERROR: &str =
+    "AgFields weighted routing requires daily or source-component HBP inputs";
+
 impl RoutingShard {
     pub fn read(path: &Path) -> Result<Self> {
         let data = fs::read(path).map_err(|e| InterchangeError::io(path, e))?;
         let layout = parse_layout(&data, path)?;
+        // A dry interval shard has no EVENT to trigger the hourly guard
+        // in decode. The weighted writer cannot preserve the 2.2 layout.
+        if layout.schema_minor == INTERVAL_MINOR {
+            return Err(parse_error(path, WEIGHTED_INPUT_ERROR));
+        }
         if !layout.metadata.area.is_finite() || layout.metadata.area <= 0.0 {
             return Err(parse_error(path, "Invalid HBP modeled area"));
         }
@@ -82,10 +90,7 @@ impl RoutingShard {
             // The weighted writer only encodes daily and SRC3 records. Never
             // discard an hourly hydrograph or treat it as a component flag.
             if profile == Some(true) {
-                return Err(parse_error(
-                    path,
-                    "AgFields weighted routing requires daily or source-component HBP inputs",
-                ));
+                return Err(parse_error(path, WEIGHTED_INPUT_ERROR));
             }
         }
         Ok((header, columns))

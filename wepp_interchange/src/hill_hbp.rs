@@ -21,7 +21,9 @@ const FOOTER_MAGIC: &[u8; 8] = b"ENDHBP01";
 const SUPPORTED_MAJOR_V1: u16 = 1;
 const SUPPORTED_MINOR_V1: u16 = 1;
 const SUPPORTED_MAJOR_V2: u16 = 2;
-const SUPPORTED_MINOR_V2: u16 = 1;
+const INTERVAL_MINOR: u16 = 2;
+const SUPPORTED_MINOR_V2: u16 = INTERVAL_MINOR;
+const INTERVAL_PRODUCER: &str = "wepp-forest-rs/interval-v1";
 const SCALE_I64: f64 = 1e-9;
 const DIM_SCALAR: u8 = 0;
 const DIM_NOFE: u8 = 1;
@@ -432,11 +434,21 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
         return Err(parse_error(path, "header crc mismatch"));
     }
 
+    if (schema_minor == INTERVAL_MINOR) != (producer == INTERVAL_PRODUCER) {
+        return Err(parse_error(
+            path,
+            "HBP 2.2 and interval producer must occur together",
+        ));
+    }
+
     let identity_offset = cursor.pos;
     let _hillslope_id = cursor.u32().map_err(|msg| parse_error(path, msg))?;
     let nyear = cursor.u32().map_err(|msg| parse_error(path, msg))?;
     let begin_year = cursor.i32().map_err(|msg| parse_error(path, msg))?;
     let npart = cursor.u16().map_err(|msg| parse_error(path, msg))? as usize;
+    if schema_minor == INTERVAL_MINOR && npart != CLASSES {
+        return Err(parse_error(path, "HBP 2.2 requires five classes"));
+    }
     let nofe = cursor.u16().map_err(|msg| parse_error(path, msg))? as u32;
     let max_layers = cursor.u16().map_err(|msg| parse_error(path, msg))? as u32;
     let calendar_policy_id = cursor.string().map_err(|msg| parse_error(path, msg))?;
@@ -1050,22 +1062,105 @@ fn historic_hourly(
     }
 }
 
-fn read_hourly(cursor: &mut Cursor<'_>) -> Result<(), &'static str> {
-    for series in 0..2 {
-        if cursor.u32()? != 24 {
+const HOURS: usize = 24;
+const STEPS_PER_HOUR: usize = 6; // 600 s intervals
+const CLASSES: usize = 5;
+const INTERVAL_VALUES: usize = HOURS * STEPS_PER_HOUR * (1 + CLASSES);
+
+fn read_hourly(cursor: &mut Cursor<'_>) -> Result<[[f64; HOURS]; 2], &'static str> {
+    let mut hours = [[0.; HOURS]; 2];
+    for (i, series) in hours.iter_mut().enumerate() {
+        if cursor.u32()? as usize != HOURS {
             return Err("hourly EVENT requires 24 slots");
         }
-        let mut positive = false;
-        for _ in 0..24 {
-            let x = cursor.f64()?;
-            if !x.is_finite() || x < 0. {
+        for x in series.iter_mut() {
+            *x = cursor.f64()?;
+            if *x < 0. {
                 return Err("invalid hourly EVENT");
             }
-            positive |= x > 0.;
         }
-        if series == 0 && !positive {
+        if i == 0 && !series.iter().any(|&v| v > 0.) {
             return Err("hourly EVENT has no water");
         }
+    }
+    Ok(hours)
+}
+
+// wepp-forest-rs input contract, payload_validator::validate_intervals.
+// Accumulate in wire order. Regrouping by hour and class can reorder up
+// to 144 * 6 binary64 additions. No absolute floor for small arrivals.
+fn read_intervals(
+    cursor: &mut Cursor<'_>,
+    row: &HbpRow,
+    concentrations: &[f64],
+) -> Result<(), &'static str> {
+    let [water, mass] = read_hourly(cursor)?;
+    if cursor.u32()? as usize != INTERVAL_VALUES {
+        return Err("interval count mismatch");
+    }
+    let matches = |a: f64, b: f64| {
+        a.is_finite()
+            && b.is_finite()
+            && (a - b).abs() <= INTERVAL_VALUES as f64 * f64::EPSILON * a.max(b)
+    };
+    let mut classes = [0.; CLASSES];
+    for h in 0..HOURS {
+        let (mut volume, mut kg) = (0., 0.);
+        for _ in 0..STEPS_PER_HOUR {
+            let v = cursor.f64()?;
+            if v < 0. {
+                return Err("negative interval water");
+            }
+            volume += v;
+            for class in &mut classes {
+                let m = cursor.f64()?;
+                if m < 0. || (v == 0. && m > 0.) {
+                    return Err("negative or unsupported interval sediment");
+                }
+                *class += m;
+                kg += m;
+            }
+        }
+        if !matches(volume, water[h]) || !matches(kg, mass[h]) {
+            return Err("interval totals differ from hourly EVENT");
+        }
+    }
+
+    // Concentrations use the unrounded hourly volume even when runvol
+    // loses significant digits at the 1e-9 m^3 scalar resolution.
+    let volume: f64 = water.iter().sum();
+    for (amount, &c) in classes.iter().zip(concentrations) {
+        if c < 0. || !matches(*amount, volume * c) {
+            return Err("interval class mass differs from concentration");
+        }
+    }
+
+    // Match wepp-forest-rs pass_store::source_weights. Allow half a
+    // quantum per rounded scalar (one volume, two gross kg), binary64
+    // summation and the producer's REAL peak and mass conversions.
+    let kg: f64 = mass.iter().sum();
+    let peak = water.into_iter().fold(0., f64::max) / 3600.;
+    let gross = row.tdet + row.tdep;
+    let concentration: f64 = concentrations.iter().sum();
+    let real_eps = f64::from(f32::EPSILON);
+    let gross_error = SCALE_I64 + (real_eps + 256. * f64::EPSILON) * gross;
+    let class_error = (8. * real_eps + 32. * f64::EPSILON) * kg;
+    if !volume.is_finite()
+        || row.runvol <= 0.
+        || (volume - row.runvol).abs() > 0.5 * SCALE_I64 + HOURS as f64 * f64::EPSILON * volume
+    {
+        return Err("inconsistent daily runoff volume");
+    }
+    if (peak - row.peakro).abs() > 32. * real_eps * peak {
+        return Err("inconsistent hourly peak");
+    }
+    if !kg.is_finite()
+        || row.tdet < 0.
+        || row.tdep < 0.
+        || (kg - row.tdet + row.tdep).abs() > gross_error
+        || (volume * concentration - kg).abs() > class_error
+    {
+        return Err("inconsistent completed sediment mass");
     }
     Ok(())
 }
@@ -1243,7 +1338,13 @@ fn parse_payload_into(
             row.laot = *fraction_values.get(3).unwrap_or(&0.0);
             row.sdot = *fraction_values.get(4).unwrap_or(&0.0);
 
-            if layout.schema_major == 2 && payload_schema_minor == 1 {
+            if payload_schema_minor == INTERVAL_MINOR {
+                if fraction_values.iter().any(|&x| x < 0.) {
+                    return Err(parse_error(path, "negative particle flow fraction"));
+                }
+                read_intervals(&mut cursor, &row, &sed_values)
+                    .map_err(|msg| parse_error(path, msg))?;
+            } else if layout.schema_major == 2 && payload_schema_minor == 1 {
                 let hourly = match layout.producer.as_str() {
                     "openwepp-hillslope-cli"
                     | "wepp-forest/hourly-v1"
@@ -1272,6 +1373,17 @@ fn parse_payload_into(
             row.gwdsv = scaled_i64(cursor.i64().map_err(|msg| parse_error(path, msg))?);
         }
         _ => unreachable!(),
+    }
+
+    if payload_schema_minor == INTERVAL_MINOR
+        && [
+            row.dur, row.tcs, row.oalpha, row.runoff, row.sbrunf, row.sbrunv, row.drainq,
+            row.drrunv, row.gwbfv, row.gwdsv,
+        ]
+        .iter()
+        .any(|&x| x < 0.)
+    {
+        return Err(parse_error(path, "negative HBP 2.2 daily value"));
     }
 
     let components = if event_kind == 2 && payload_schema_minor == 1 && *profile != Some(true) {
@@ -1380,7 +1492,10 @@ fn parse_payload_into(
     // Schema-2 non-leap day 366 is storage padding under the explicit new policy.
     // Validate the entire payload above before omitting it from dated output.
     if layout.gregorian_calendar && julian_day == 366 && !is_leap_year(calendar_year) {
-        if layout.schema_major != SUPPORTED_MAJOR_V2 || event_kind != 0 {
+        if layout.schema_major != SUPPORTED_MAJOR_V2
+            || event_kind != 0
+            || (payload_schema_minor == INTERVAL_MINOR && (row.gwbfv != 0. || row.gwdsv != 0.))
+        {
             return Err(parse_error(path, "invalid Gregorian non-leap day 366"));
         }
         return Ok(());
@@ -1645,6 +1760,7 @@ mod tests {
         begin_year: i32,
         simulation_mode: u8,
         calendar_policy: &str,
+        producer: &str,
     ) -> Vec<u8> {
         let mut file = Vec::new();
 
@@ -1657,7 +1773,7 @@ mod tests {
         put_u32(&mut header, 0); // header_bytes placeholder
         header.extend_from_slice(&[0u8; 32]); // compatibility_id
         put_u8(&mut header, 1); // artifact_role hillslope_shard
-        put_string(&mut header, "ps15-wepppyo3-test");
+        put_string(&mut header, producer);
         put_string(&mut header, "ps15");
         put_string(&mut header, "2026-05-14T00:00:00Z");
         put_string(&mut header, "metric-v1");
@@ -1670,7 +1786,7 @@ mod tests {
         put_u32_at(&mut header, header_crc_pos, header_crc);
         file.extend_from_slice(&header);
 
-        let npart = 1u16;
+        let npart = if schema_minor == 2 { 5u16 } else { 1 };
         let nofe = 1u16;
         let max_layers = 1u16;
         put_u32(&mut file, 1); // hillslope_id
@@ -1684,9 +1800,12 @@ mod tests {
         put_u8(&mut file, simulation_mode);
 
         put_string(&mut file, "p1.cli");
-        put_i64(&mut file, 0); // area scaled
+        // Give the interval shard a valid 1 m^2 area for routing tests.
+        put_i64(&mut file, if schema_minor == 2 { 1_000_000_000 } else { 0 });
         put_u32(&mut file, npart as u32);
-        put_f64(&mut file, 0.001);
+        for _ in 0..npart {
+            put_f64(&mut file, 0.001);
+        }
         put_f64(&mut file, 0.0);
         put_f64(&mut file, 0.0);
         put_f64(&mut file, 0.0);
@@ -1726,7 +1845,15 @@ mod tests {
     }
 
     fn build_schema1_fixture() -> Vec<u8> {
-        let mut file = append_common_prefix(SUPPORTED_MAJOR_V1, 0, 1, 2004, 1, "gregorian");
+        let mut file = append_common_prefix(
+            SUPPORTED_MAJOR_V1,
+            0,
+            1,
+            2004,
+            1,
+            "gregorian",
+            "ps15-wepppyo3-test",
+        );
         let payload = build_no_event_payload(1, 2004, 1, 1, 1, 0);
         let payload_crc = crc32c(&payload);
 
@@ -1762,15 +1889,26 @@ mod tests {
     }
 
     fn build_schema2_calendar_fixture(begin_year: i32, policy: &str) -> Schema2Fixture {
-        let nyear = 1u32;
-        let mut file = append_common_prefix(SUPPORTED_MAJOR_V2, 0, nyear, begin_year, 1, policy);
+        dry_shard(begin_year, policy, 0, "ps15-wepppyo3-test")
+    }
+
+    fn dry_shard(begin_year: i32, policy: &str, minor: u16, producer: &str) -> Schema2Fixture {
+        let mut file = append_common_prefix(
+            SUPPORTED_MAJOR_V2,
+            minor,
+            1,
+            begin_year,
+            1,
+            policy,
+            producer,
+        );
 
         let mut raw_offsets = Vec::with_capacity(366);
         let mut raw_lengths = Vec::with_capacity(366);
         let mut raw_payload_crcs = Vec::with_capacity(366);
         let mut raw_block = Vec::new();
         for day in 1..=366u16 {
-            let payload = build_no_event_payload(1, begin_year, day, 1, 1, 0);
+            let payload = build_no_event_payload(1, begin_year, day, 1, 1, minor);
             raw_offsets.push(raw_block.len() as u32);
             raw_lengths.push(payload.len() as u32);
             raw_payload_crcs.push(crc32c(&payload));
@@ -1865,6 +2003,225 @@ mod tests {
         put_u32_at(&mut fixture.bytes, fixture.footer_start + 8, 0);
         let file_crc = crc32c(&fixture.bytes);
         put_u32_at(&mut fixture.bytes, fixture.footer_start + 8, file_crc);
+    }
+
+    const INTERVAL_SHARD: &[u8] = include_bytes!("../tests/fixtures/hourly-reporting/interval.hbp");
+
+    #[test]
+    fn interval_producer_and_minor_are_paired_even_without_events() {
+        for (minor, producer) in [
+            (2, "wepp-forest-rs/hourly-v1"),
+            (1, super::INTERVAL_PRODUCER),
+            (0, super::INTERVAL_PRODUCER),
+            (3, super::INTERVAL_PRODUCER),
+        ] {
+            let fixture = dry_shard(2021, "wepp-gregorian-v1", minor, producer);
+            let path = write_temp_hbp(&fixture.bytes);
+            let err = hillslope_hbp_to_columns(&path, None, &VersionInfo::new(1, 0))
+                .err()
+                .unwrap();
+            assert_parse_message(
+                err,
+                if minor == 3 {
+                    "unsupported schema minor"
+                } else {
+                    "interval producer"
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn interval_shards_report_but_cannot_be_weighted_even_when_dry() {
+        use crate::hill_pass_combine::{combine_weighted_hillslope_pass_files, WeightedPassSource};
+        let dry = dry_shard(2020, "wepp-gregorian-v1", 2, super::INTERVAL_PRODUCER);
+        for (bytes, days) in [(dry.bytes.as_slice(), 366), (INTERVAL_SHARD, 365)] {
+            let path = write_temp_hbp(bytes);
+            let out = hillslope_hbp_to_columns(&path, None, &VersionInfo::new(1, 0)).unwrap();
+            assert_eq!(out.len(), days);
+            assert!(!out.components_v3 && out.components.iter().all(Option::is_none));
+            if days == 366 {
+                assert!(out.event.iter().all(|e| e == "NO EVENT"));
+                assert_eq!((out.year[365], out.julian[365]), (2020, 366));
+            } else {
+                assert_eq!(out.event[0], "SUBEVENT");
+                assert_eq!(out.event[58], "EVENT");
+                assert_eq!(out.gwbfv[58], 20.772708893);
+                assert_eq!(out.gwdsv[58], 10.386354446);
+            }
+            let target = path.with_file_name("H2.hbp");
+            let source = WeightedPassSource {
+                source_id: "test".into(),
+                path,
+                represented_area_m2: 1.,
+            };
+            let err = combine_weighted_hillslope_pass_files(
+                &[source],
+                &target,
+                1.,
+                "p2.cli",
+                "ag_fields_v1",
+            )
+            .err()
+            .unwrap();
+            assert_parse_message(err, "daily or source-component HBP inputs");
+            assert!(!target.exists());
+        }
+    }
+
+    // Exercise the payload reader on a single decompressed day. Recompute
+    // its CRC so that invalid fields reach the relevant semantic guard.
+    fn reject_day(day: usize, change: impl FnOnce(&mut Vec<u8>), expected: &str) {
+        let path = std::path::Path::new("H1.hbp");
+        let mut layout = super::parse_layout(INTERVAL_SHARD, path).unwrap();
+        let mut entry = layout.entries[day - 1];
+        let EntryPayload::SchemaV2 {
+            raw_payload_offset: offset,
+            ref mut raw_payload_length,
+            ref mut raw_payload_crc32c,
+            ..
+        } = entry.payload
+        else {
+            unreachable!()
+        };
+        let mut payload =
+            layout.raw_payload_blocks[0][offset..offset + *raw_payload_length].to_vec();
+        change(&mut payload);
+        *raw_payload_length = payload.len();
+        *raw_payload_crc32c = crc32c(&payload);
+        let block = &mut layout.raw_payload_blocks[0];
+        block.truncate(offset);
+        block.extend(payload);
+        let err = super::parse_payload_into(
+            INTERVAL_SHARD,
+            &entry,
+            &layout,
+            path,
+            None,
+            &mut super::PassColumns::new(),
+            1,
+            &mut None,
+        )
+        .unwrap_err();
+        assert_parse_message(err, expected);
+    }
+
+    // EVENT header, twelve daily scalars and two counted five-class vectors.
+    const WATER: usize = 15 + 12 * 8 + 2 * (4 + 5 * 8);
+    const MASS: usize = WATER + 4 + 24 * 8;
+    const STEPS: usize = MASS + 4 + 24 * 8;
+    const FIRST: usize = STEPS + 4;
+
+    #[test]
+    fn interval_framing_and_padding_are_checked_before_reporting() {
+        for i in [WATER, MASS] {
+            reject_day(60, |p| put_u32_at(p, i, 23), "24 slots");
+        }
+        for count in [863, 865] {
+            reject_day(60, |p| put_u32_at(p, STEPS, count), "interval count");
+        }
+        reject_day(60, |p| p.truncate(FIRST + 864 * 8 - 1), "truncated payload");
+        reject_day(60, |p| p.push(0), "payload has trailing bytes");
+        for day in [1, 60, 366] {
+            reject_day(day, |p| put_u16_at(p, 11, 1), "unsupported payload minor");
+        }
+        reject_day(1, |p| p[15..23].fill(0xff), "negative HBP 2.2 daily value");
+        reject_day(366, |p| p[15] = 1, "invalid Gregorian non-leap day");
+        reject_day(366, |p| p.push(0), "payload has trailing bytes");
+    }
+
+    fn swap_f64(p: &mut [u8], i: usize, j: usize) {
+        for b in 0..8 {
+            p.swap(i + b, j + b);
+        }
+    }
+
+    #[test]
+    fn interval_amounts_must_match_each_hour_and_class() {
+        for i in [WATER + 4, MASS + 4, FIRST, FIRST + 8] {
+            for bad in [f64::INFINITY, f64::NAN] {
+                reject_day(
+                    60,
+                    |p| p[i..i + 8].copy_from_slice(&bad.to_le_bytes()),
+                    "non-finite",
+                );
+            }
+        }
+        for (i, msg) in [
+            (FIRST, "negative interval water"),
+            (FIRST + 8, "interval sediment"),
+        ] {
+            reject_day(
+                60,
+                |p| p[i..i + 8].copy_from_slice(&(-1_f64).to_le_bytes()),
+                msg,
+            );
+        }
+        // Day 60 exports only in hour 1. Move a whole hour, swap two
+        // classes or put mass in a dry step without changing daily sums.
+        for series in [WATER, MASS] {
+            reject_day(
+                60,
+                |p| swap_f64(p, series + 4, series + 12),
+                "interval totals",
+            );
+        }
+        reject_day(
+            60,
+            |p| swap_f64(p, FIRST + 8, FIRST + 16),
+            "interval class mass",
+        );
+        // Day 59 has dry and wet steps in the same hour. Move clay
+        // from the last step to the first step of that hour.
+        let clay = |step: usize| FIRST + (step * 6 + 1) * 8;
+        reject_day(
+            59,
+            |p| swap_f64(p, clay(143), clay(138)),
+            "interval sediment",
+        );
+        reject_day(
+            60,
+            |p| p[WATER + 4..MASS].fill(0),
+            "hourly EVENT has no water",
+        );
+        for (scalar, msg) in [
+            (4, "daily runoff volume"),
+            (9, "hourly peak"),
+            (10, "completed sediment mass"),
+            (11, "completed sediment mass"),
+        ] {
+            let i = 15 + scalar * 8;
+            reject_day(60, |p| p[i..i + 8].fill(0), msg);
+        }
+    }
+
+    #[test]
+    fn interval_low_flow_uses_unrounded_volume_for_concentrations() {
+        let volume = f64::from(0.001_f32);
+        let kg = 0.25 * volume;
+        let mut arrays = vec![];
+        for value in [volume, kg] {
+            put_u32(&mut arrays, 24);
+            put_f64(&mut arrays, value);
+            arrays.extend([0; 23 * 8]);
+        }
+        put_u32(&mut arrays, 864);
+        put_f64(&mut arrays, volume);
+        put_f64(&mut arrays, kg);
+        arrays.extend([0; 862 * 8]);
+        let mut row = super::HbpRow {
+            runvol: 0.001,
+            peakro: volume / 3600.,
+            tdet: 0.00025,
+            ..Default::default()
+        };
+        assert_ne!(row.runvol, volume);
+        let check = |row: &super::HbpRow| {
+            super::read_intervals(&mut Cursor::new(&arrays, 0), row, &[0.25, 0., 0., 0., 0.])
+        };
+        check(&row).unwrap();
+        row.runvol += super::SCALE_I64;
+        assert_eq!(check(&row), Err("inconsistent daily runoff volume"));
     }
 
     #[test]

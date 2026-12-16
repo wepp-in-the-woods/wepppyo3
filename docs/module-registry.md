@@ -177,7 +177,28 @@ objects are unchanged; this source repair is not native-model acceptance.
 
 The WEPP interchange bulk writers pack consecutive sources at large counts and report physical footer groups. The totalwatsed3 baseline and Roads readers index mixed groups by hillslope and preserve row-level identity filtering. Old single-source groups use their existing statistics fast path.
 
-Gregorian HBP exports validate the payload of each storage slot and omit synthetic day 366 from common years. The calendar identifier returned by `hbp_physical_day_calendar()` lets model hosts verify support before running. Legacy policy exports retain their original representation. The HBP reporting reader accepts minor versions 0 and 1. It validates either the historical Forest source flag and 27 operands or the two counted 24-hour arrays (water in cubic meters and sediment in kilograms). Hourly producer IDs include `wepp-forest/hourly-v1`, `wepp-forest-rs/hourly-v1` and `openwepp-hillslope-cli`. Older `wepp-forest-rs` files use the exact EVENT length for their fixed state registry. Mixed layouts within one shard are rejected. Pass tables retain the daily fields as written. New hourly files carry equivalent duration and a positive deposition magnitude. Forest source records carry storm duration and signed deposition. Use the absolute value of `tdep` when comparing deposition across profiles and historical producers. The reported table has no per-hour columns.
+Gregorian HBP exports validate the payload of each storage slot and omit synthetic day 366 from common years. The calendar identifier returned by `hbp_physical_day_calendar()` lets model hosts verify support before running. Legacy policy exports retain their original representation. The reporting reader retains schema 1, daily 2.0 and both 2.1 profiles. It validates either the historical Forest source flag and 27 operands or the two counted 24-hour arrays (water in cubic meters and sediment in kilograms). Hourly producer IDs include `wepp-forest/hourly-v1`, `wepp-forest-rs/hourly-v1` and `openwepp-hillslope-cli`. Older `wepp-forest-rs` files use the exact EVENT length for their fixed state registry. Mixed layouts within one shard are rejected. Pass tables retain the daily fields as written. New hourly files carry equivalent duration and a positive deposition magnitude. Forest source records carry storm duration and signed deposition. Use the absolute value of `tdep` when comparing deposition across profiles and historical producers. The reported table has no per-hour columns.
+
+**HBP 2.2 reporting in source (2026-12-16)**
+
+`confirmed` - The source build of `wepp_interchange` accepts 2.2 only with
+producer `wepp-forest-rs/interval-v1`. The two must agree even on dry shards.
+For each EVENT it checks six 600 s steps against each hourly volume and
+mass, five daily class totals against concentrations times unrounded volume,
+and daily runoff, peak and completed sediment balance. Groundwater follows
+the arrays. Common-year padding must carry zero flow.
+
+`hillslope_pass_to_columns` and `hillslope_pass_files_to_parquet` return
+the existing daily schema. Select `auto` or `hbp` with an `H{id}.hbp` file.
+A slot without surface export has no internal erosion fields in the pass.
+AgFields weighted routing rejects 2.2 before writing, including dry shards.
+Use daily or source-component inputs for that operation.
+
+`confirmed` - Both APIs matched the Rust decoder and calendar on 10,590
+rows in the [ten-file comparison](https://github.com/wepp-in-the-woods/wepp-forest-rs/tree/midnight-rollover/docs/work-packages/20261216_wepppyo3_hbp22).
+Run the [interval regression](../wepp_interchange/tests/fixtures/hourly-reporting/README.md)
+with a newly built extension. The packaged py312 library at `fd01cc0`
+still rejects 2.2. No release artifacts changed in this update.
 
 The WEPP interchange module also decodes fixed-width daily hillslope chemistry.
 The caller supplies the physical simulation years and selected OFE layer counts.

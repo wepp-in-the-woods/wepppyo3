@@ -313,3 +313,33 @@ def test_watershed_ebe_native_outlet_inference_and_peak_audit(tmp_path: Path) ->
             chan_path=str(chan_path),
         )
     assert not target.exists()
+
+
+@pytest.mark.parametrize("family", ["auto", "hbp"])
+def test_interval_hbp_keeps_the_daily_pass_schema(tmp_path: Path, family: str) -> None:
+    from wepppyo3.wepp_interchange import hillslope_pass_to_columns
+
+    fixtures = Path(__file__).parents[2] / "wepp_interchange/tests/fixtures/hourly-reporting"
+    source = tmp_path / "H1.hbp"
+    output = tmp_path / "H.pass.parquet"
+    source.write_bytes((fixtures / "hourly.hbp").read_bytes())
+    hillslope_pass_files_to_parquet([str(source)], str(output), 1, 0)
+    legacy_schema = pq.read_schema(output)
+
+    source.write_bytes((fixtures / "interval.hbp").read_bytes())
+    columns = hillslope_pass_to_columns(str(source), 1, 0, pass_family=family)
+    summary = hillslope_pass_files_to_parquet(
+        [str(source)], str(output), 1, 0, pass_family=family
+    )
+    table = pq.read_table(output)
+    assert summary["rows_written"] == 365
+    assert table.schema.names == HILLSLOPE_SCHEMAS["pass"]
+    assert table.schema.equals(legacy_schema, check_metadata=True)
+    assert columns == table.to_pydict()
+    for name, values in columns.items():
+        assert all(type(v) is type(table[name][0].as_py()) for v in values)
+    assert columns["julian"] == list(range(1, 366))
+    assert columns["event"][58:60] == ["EVENT", "EVENT"]
+    assert columns["runvol"][58] == 364.82244873
+    assert columns["gwbfv"][58] == 20.772708893
+    assert columns["gwdsv"][58] == 10.386354446

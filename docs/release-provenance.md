@@ -1140,3 +1140,15 @@ The [paired regression](../wepp_interchange/tests/fixtures/hourly-reporting/READ
 checks the two profiles on the same 1,095 dates. The weighted AgFields
 writer continues to support daily and source-component inputs. It rejects
 hourly events because its output cannot preserve their hourly series.
+
+## Forest Parquet and HBP 2.2 daily reporting, 2026-12-18
+
+`confirmed` - Only the Linux CPython 3.12 WEPP interchange shared object
+was refreshed from source `9502bcd925e4de69dce7b3fc6a4a4411dc2f018c`.
+The build, stage and atomic package copy share SHA-256
+`6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023`.
+The [receipt and reproduction commands](work-packages/20261218-forest-native-compatibility-001/artifacts/receipt.md)
+cover the [build lock](work-packages/20261218-forest-native-compatibility-001/artifacts/build.lock),
+host and worker image tests, and deliberate AgFields routing rejection.
+WEPPpy startup still requires the previous hash. Pair the vendored revision
+and startup pin before deployment qualification.

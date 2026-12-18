@@ -1,6 +1,6 @@
 # Forest native compatibility
 
-**Source verified, staged binary tested.** Qualify daily HBP reporting and read original Forest revision 5
+**Native work completed. WEPPpy integration pending.** Qualify daily HBP reporting and read original Forest revision 5
 Parquet through the shared Linux CPython 3.12 extension. See the
 [execution request](prompts/execution.md).
 
@@ -27,8 +27,11 @@ Both the original package and clean source build returned 58 entries without fie
 The parent passed daily HBP but could not decode the new column orders.
 The staged build passed all 58 full and refresh schemas, 22 fresh files,
 130 Rust library and 20 integration tests and 194 Python tests. Use the
-[build resolution](artifacts/build.lock) as Cargo.lock. Next, refresh the
-canonical binary and verify packaged behavior and worker constraints.
+[build resolution](artifacts/build.lock) as Cargo.lock. The [release receipt](artifacts/receipt.md) records the same passing
+packaged results, worker image checks and exact handoff. The unmodified
+startup preflight rejects this digest. Next, pair the vendored commit and
+expected hash in WEPPpy, then resume Forest release qualification against
+the rebuilt image. No model release or deployment is approved here.
 
 ## Reader decision
 

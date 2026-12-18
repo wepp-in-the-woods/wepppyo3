@@ -1,0 +1,97 @@
+--- original
+extension 0803db0fbea346792760eff535a1912010027d3f17c4739f41598874c49133ba
+/tmp/forest-compat.1CZ6UrEQ/cases/final/timing/examples/run-files 23 409 284 full/refresh [0, 23]
+physical water (365, 32) 36.666465759277344
+/tmp/forest-compat.1CZ6UrEQ/cases/final/subsets 16 729 632 full/refresh [0, 16]
+physical water (366, 32) 0.0
+/tmp/forest-compat.1CZ6UrEQ/cases/final/inline 10 255 194 full/refresh [0, 10]
+physical water (366, 32) 0.0
+/tmp/forest-compat.1CZ6UrEQ/cases/dry 9 240 184 full/refresh [0, 9]
+physical water (1095, 32) 0.0
+catalog mismatch (0 full, 1 refresh): 58 failures, first (0, 'output/interchange/H.ebe.parquet')
+--- parent
+extension 175fd507126419862ee315aebce165ec0edfbe04321de69e808aff22503a1755
+/tmp/forest-compat.1CZ6UrEQ/cases/final/timing/examples/run-files 23 409 284 full/refresh [0, 23]
+physical water (365, 32) 36.666465759277344
+/tmp/forest-compat.1CZ6UrEQ/cases/final/subsets 16 729 632 full/refresh [0, 16]
+physical water (366, 32) 0.0
+/tmp/forest-compat.1CZ6UrEQ/cases/final/inline 10 255 194 full/refresh [0, 10]
+physical water (366, 32) 0.0
+/tmp/forest-compat.1CZ6UrEQ/cases/dry 9 240 184 full/refresh [0, 9]
+physical water (1095, 32) 0.0
+catalog mismatch (0 full, 1 refresh): 58 failures, first (0, 'output/interchange/H.ebe.parquet')
+--- packaged
+extension 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+/tmp/forest-compat.1CZ6UrEQ/cases/final/timing/examples/run-files 23 409 284 full/refresh [23, 23]
+physical water (365, 32) 36.666465759277344
+/tmp/forest-compat.1CZ6UrEQ/cases/final/subsets 16 729 632 full/refresh [16, 16]
+physical water (366, 32) 0.0
+/tmp/forest-compat.1CZ6UrEQ/cases/final/inline 10 255 194 full/refresh [10, 10]
+physical water (366, 32) 0.0
+/tmp/forest-compat.1CZ6UrEQ/cases/dry 9 240 184 full/refresh [9, 9]
+physical water (1095, 32) 0.0
+--- packaged HBP
+Python 3.12.3 extension /home/workdir/wepppyo3-forest-compatibility/release/linux/py312/wepppyo3/wepp_interchange/wepp_interchange_rust.so 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+Rust e8d59ca6e855082a7eea9e98eb5ebba8a0a2c6c6
+tile-daily/H2.hbp 2eaac596419450b5680a58802fc76bd7d164140f82fa4b7c4fda635987a1dde5 1826 days both match
+hourly/H1.hbp 6e62dd260b6d2c101019fa5b65f33aa6274f251028e55880af68606582ae4cd6 1095 days both match
+sources/H1.hbp cba13fc69b0d207db117b15b8d3d2e0f1fbfa5f5eca6d05bc915b6ca91773ff9 1095 days both match
+routed/midnight/output/H1.hbp a1dd26b7eb2a26ad86fae498107dfdf18dee08d474e90c1dd65528910d03697f 365 days both match
+wq/cases/annual/harvest/H1.hbp f08b081237bf5884e2f0a80b7047d59bfd4f7784b6f7c08c4543b3ffe028a9a8 1095 days both match
+wq/cases/multi/late/H11.hbp 08ed5a748512c9d24772bf043b40021b57386f08beacd2c031eaa85ed63ca986 1096 days both match
+calendar/stop/output/H1.hbp 24676caf1f0c32657ac52a948bb32fbb0795414c6bd156e354aa80b1a72a689a 731 days both match
+calendar/full/output/H1.hbp 5ea2f3bc6bce92ede3a36890c63f7719db2b13c6e6e5929170b060d6d1c74547 1096 days both match
+tile-hourly/H2.hbp 8bc72a694fcac1e755bff0b635389dd162937255f19cff306ba0b6cc2f3fc18c 1826 days both match
+groundwater/H1.hbp e7d05ffa81a1f533331b18e422c7a86a087e9aa77677e0f53cc59df7a9730d6e 365 days both match
+10590 physical rows, 6574 HBP 2.2 rows, auto and explicit hbp
+--- packaged numerical checks
+/home/workdir/wepppyo3-forest-compatibility/release/linux/py312/wepppyo3/wepp_interchange/wepp_interchange_rust.so 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+/tmp/forest-compat.1CZ6UrEQ/cases/final/timing/examples/run-files catalog 23 fields 409 queried rows 3770
+annual {'input_rows': 365, 'rows_written': 2, 'ofe_keys': 1} worst (0.0, (11, 2), 'latqcc', 0.0, 0.0)
+Grand Lake [(11, 1, 92690.36, 361.5999977365136, 1.0526400059461594, 36.666465759277344, 55.88714139908552, 325.84817865390414), (11, 2, 92690.36, 59.799999974668026, 0.0, 0.0, 0.0, 52.17976154570351)]
+disabled reservoir mm 1.0281600058078766 0.0
+daily 365 fields 79 worst (0.0,)
+H1.hbp 365 events 1
+/tmp/forest-compat.1CZ6UrEQ/cases/final/subsets catalog 16 fields 729 queried rows 22004
+annual {'input_rows': 4392, 'rows_written': 8, 'ofe_keys': 12} worst (8.881784197001252e-16, (14, 2001), 'Q', 7.456254959106446, 7.456254959106445)
+daily 366 fields 79 worst (1.7053025658242404e-13, 'Total-Soil Water', 2000, 91, 315.40344911627477, 315.4034491162746, 84136.57181715826, 84136.57181715826)
+H1.hbp 366 events 21
+H2.hbp 366 events 2
+H3.hbp 366 events 2
+H4.hbp 366 events 2
+/tmp/forest-compat.1CZ6UrEQ/cases/final/inline catalog 10 fields 255 queried rows 19808
+annual {'input_rows': 4392, 'rows_written': 8, 'ofe_keys': 12} worst (8.881784197001252e-16, (14, 2001), 'Q', 7.456254959106446, 7.456254959106445)
+daily 366 fields 79 worst (1.7053025658242404e-13, 'Total-Soil Water', 2000, 91, 315.40344911627477, 315.4034491162746, 84136.57181715826, 84136.57181715826)
+H1.hbp 366 events 21
+H2.hbp 366 events 2
+H3.hbp 366 events 2
+H4.hbp 366 events 2
+/tmp/forest-compat.1CZ6UrEQ/cases/dry catalog 9 fields 240 queried rows 5556
+annual {'input_rows': 1095, 'rows_written': 4, 'ofe_keys': 1} worst (0.0, (11, 4), 'latqcc', 0.0, 0.0)
+disabled reservoir mm 0.9791087210178375 0.0
+daily 1095 fields 79 worst (0.0,)
+H1.hbp 1095 events 0
+/tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files catalog 22 fields 402 queried rows 3716
+annual {'input_rows': 365, 'rows_written': 2, 'ofe_keys': 1} worst (0.0, (11, 2), 'latqcc', 0.0, 0.0)
+Grand Lake [(11, 1, 92690.36, 361.5999977365136, 1.0526400059461594, 36.666465759277344, 55.88714139908552, 325.84817865390414), (11, 2, 92690.36, 59.799999974668026, 0.0, 0.0, 0.0, 52.17976154570351)]
+disabled reservoir mm 1.0281600058078766 0.0
+daily 365 fields 79 worst (0.0,)
+H1.hbp 365 events 1
+--- worker
+RuntimeError: service requires the WEPPpy-vendored WEPPpyo3 interchange artifact; expected SHA256 0803db0fbea346792760eff535a1912010027d3f17c4739f41598874c49133ba, found 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+>>> WEPPpyo3 interchange import OK: /candidate/wepppyo3/wepp_interchange/wepp_interchange_rust.so
+>>> WEPPpyo3 interchange SHA256: 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+extension 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+/cases/final/timing/examples/run-files 23 409 284 full/refresh [23, 23]
+physical water (365, 32) 36.666465759277344
+/cases/final/subsets 16 729 632 full/refresh [16, 16]
+physical water (366, 32) 0.0
+/cases/final/inline 10 255 194 full/refresh [10, 10]
+physical water (366, 32) 0.0
+/cases/dry 9 240 184 full/refresh [9, 9]
+physical water (1095, 32) 0.0
+/cases/final/timing/examples/run-files catalog 23 fields 409 queried rows 3770
+/cases/final/subsets catalog 16 fields 729 queried rows 22004
+/cases/final/inline catalog 10 fields 255 queried rows 19808
+/cases/dry catalog 9 fields 240 queried rows 5556
+/fresh catalog 22 fields 402 queried rows 3716

@@ -343,3 +343,31 @@ def test_interval_hbp_keeps_the_daily_pass_schema(tmp_path: Path, family: str) -
     assert columns["runvol"][58] == 364.82244873
     assert columns["gwbfv"][58] == 20.772708893
     assert columns["gwdsv"][58] == 10.386354446
+    assert columns["runvol"][59] == 2744.9587402340003
+    assert columns["sbrunv"][58:60] == [0., 0.]
+    assert columns["gwbfv"][59] == 19.552820206
+    assert columns["gwdsv"][59] == 9.776410103
+    assert columns["tdet"][58:60] == [417.165831593, 15304.768596118001]
+    assert columns["tdep"][58:60] == [0.012751896, 2068.0988381360003]
+
+
+def test_interval_header_is_a_routing_gate(tmp_path: Path) -> None:
+    from wepppyo3.wepp_interchange import (
+        ag_fields_hbp_header, combine_weighted_hillslope_pass_files,
+    )
+
+    fixtures = Path(__file__).parents[2] / "wepp_interchange/tests/fixtures/hourly-reporting"
+    source, output = tmp_path / "H1.hbp", tmp_path / "H2.hbp"
+    source.write_bytes((fixtures / "interval.hbp").read_bytes())
+    message = "AgFields weighted routing requires daily or source-component HBP inputs"
+    with pytest.raises(ValueError, match=message):
+        ag_fields_hbp_header(str(source))
+    with pytest.raises(ValueError, match=message):
+        combine_weighted_hillslope_pass_files(
+            [("hill", str(source), 1.)], str(output), 1., "p2.cli"
+        )
+    assert not output.exists()
+    source.write_bytes(source.read_bytes()[:-1])
+    with pytest.raises(ValueError):
+        hillslope_pass_files_to_parquet([str(source)], str(output), 1, 2)
+    assert not output.exists()

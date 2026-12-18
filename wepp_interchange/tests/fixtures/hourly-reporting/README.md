@@ -23,7 +23,7 @@ deep seepage. The last two fields follow the 864 interval values.
 There are 365 report dates and one common-year padding slot.
 
 From the repository root with CPython 3.12, PyArrow and pytest, run
-the reader checks against a scratch build. The packaged extension
+the reader checks against a scratch build. The extension at `fd01cc0`
 predates this input layout.
 
 ```bash

@@ -179,9 +179,9 @@ The WEPP interchange bulk writers pack consecutive sources at large counts and r
 
 Gregorian HBP exports validate the payload of each storage slot and omit synthetic day 366 from common years. The calendar identifier returned by `hbp_physical_day_calendar()` lets model hosts verify support before running. Legacy policy exports retain their original representation. The reporting reader retains schema 1, daily 2.0 and both 2.1 profiles. It validates either the historical Forest source flag and 27 operands or the two counted 24-hour arrays (water in cubic meters and sediment in kilograms). Hourly producer IDs include `wepp-forest/hourly-v1`, `wepp-forest-rs/hourly-v1` and `openwepp-hillslope-cli`. Older `wepp-forest-rs` files use the exact EVENT length for their fixed state registry. Mixed layouts within one shard are rejected. Pass tables retain the daily fields as written. New hourly files carry equivalent duration and a positive deposition magnitude. Forest source records carry storm duration and signed deposition. Use the absolute value of `tdep` when comparing deposition across profiles and historical producers. The reported table has no per-hour columns.
 
-**HBP 2.2 reporting in source (2026-12-16)**
+**HBP 2.2 reporting and Forest Parquet (2026-12-18)**
 
-`confirmed` - The source build of `wepp_interchange` accepts 2.2 only with
+`confirmed` - The Linux py312 build of `wepp_interchange` accepts 2.2 only with
 producer `wepp-forest-rs/interval-v1`. The two must agree even on dry shards.
 For each EVENT it checks six 600 s steps against each hourly volume and
 mass, five daily class totals against concentrations times unrounded volume,
@@ -197,8 +197,15 @@ Use daily or source-component inputs for that operation.
 `confirmed` - Both APIs matched the Rust decoder and calendar on 10,590
 rows in the [ten-file comparison](https://github.com/wepp-in-the-woods/wepp-forest-rs/tree/midnight-rollover/docs/work-packages/20261216_wepppyo3_hbp22).
 Run the [interval regression](../wepp_interchange/tests/fixtures/hourly-reporting/README.md)
-with a newly built extension. The packaged py312 library at `fd01cc0`
-still rejects 2.2. No release artifacts changed in this update.
+against the packaged extension. Both the routing header and weighted
+composition reject interval shards, including dry inputs.
+
+`confirmed` - The shared Parquet reader supports mixed type-defined and
+IEEE 754 orders and reports Date32 as `date32[day]`. Catalog entries with
+failed schema reads include `schema_error` and omit `schema`. Healthy files
+keep their fields even when empty. All 58 retained field lists passed the
+full scan and directory refresh. See the [compatibility receipt](work-packages/20261218-forest-native-compatibility-001/artifacts/receipt.md)
+for the startup pin still required by WEPPpy.
 
 The WEPP interchange module also decodes fixed-width daily hillslope chemistry.
 The caller supplies the physical simulation years and selected OFE layer counts.

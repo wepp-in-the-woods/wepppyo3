@@ -3,7 +3,7 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use crate::parquet::reader as parquet_reader;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use time::OffsetDateTime;
@@ -44,7 +44,12 @@ fn build_entry(base: &Path, path: &Path, catalog_path: Option<&str>) -> Option<C
 
     let stat = match path.metadata() {
         Ok(metadata) => metadata,
-        Err(_) => return None,
+        Err(error) => {
+            // The file disappeared after discovery. It no longer has a
+            // size or modification time for a catalog entry.
+            eprintln!("catalog_scan: {}: {error}", path.display());
+            return None;
+        }
     };
 
     let base_len = base.to_string_lossy().len() + 1;
@@ -59,27 +64,20 @@ fn build_entry(base: &Path, path: &Path, catalog_path: Option<&str>) -> Option<C
             .to_string()
     };
 
-    let mut entry = CatalogEntry {
+    let entry = CatalogEntry {
         path: rel_path.replace(std::path::MAIN_SEPARATOR, "/"),
         extension: suffix.clone(),
         size_bytes: stat.len(),
         modified: format_timestamp(stat.modified().ok()),
-        schema: None,
+        schema: (suffix == ".parquet").then(|| read_parquet_schema(path)),
     };
-
-    if suffix == ".parquet" {
-        entry.schema = read_parquet_schema(path);
-    } else if suffix == ".geojson" {
-        entry.schema = None;
-    }
 
     Some(entry)
 }
 
-fn read_parquet_schema(path: &Path) -> Option<SchemaInfo> {
-    let reader = File::open(path).ok()?;
-    let builder = ParquetRecordBatchReaderBuilder::try_new(reader).ok()?;
-    let schema = builder.schema().clone();
+fn read_parquet_schema(path: &Path) -> Result<SchemaInfo, parquet::errors::ParquetError> {
+    let metadata = parquet_reader::metadata(&File::open(path)?)?;
+    let schema = metadata.schema();
 
     let mut fields = Vec::new();
     for field in schema.fields() {
@@ -97,12 +95,13 @@ fn read_parquet_schema(path: &Path) -> Option<SchemaInfo> {
         }
         fields.push(info);
     }
-    Some(SchemaInfo { fields })
+    Ok(SchemaInfo { fields })
 }
 
 fn data_type_to_pyarrow(data_type: &arrow_schema::DataType) -> String {
     use arrow_schema::DataType;
     match data_type {
+        DataType::Date32 => "date32[day]".to_string(),
         DataType::Int8 => "int8".to_string(),
         DataType::Int16 => "int16".to_string(),
         DataType::Int32 => "int32".to_string(),
@@ -111,6 +110,7 @@ fn data_type_to_pyarrow(data_type: &arrow_schema::DataType) -> String {
         DataType::UInt16 => "uint16".to_string(),
         DataType::UInt32 => "uint32".to_string(),
         DataType::UInt64 => "uint64".to_string(),
+        DataType::Float16 => "halffloat".to_string(),
         DataType::Float32 => "float".to_string(),
         DataType::Float64 => "double".to_string(),
         DataType::Utf8 => "string".to_string(),
@@ -168,18 +168,22 @@ struct CatalogEntry {
     extension: String,
     size_bytes: u64,
     modified: String,
-    schema: Option<SchemaInfo>,
+    schema: Option<Result<SchemaInfo, parquet::errors::ParquetError>>,
 }
 
 impl CatalogEntry {
     fn into_pydict(self, py: Python<'_>) -> PyObject {
         let dict = PyDict::new_bound(py);
-        dict.set_item("path", self.path).unwrap();
+        dict.set_item("path", &self.path).unwrap();
         dict.set_item("extension", self.extension).unwrap();
         dict.set_item("size_bytes", self.size_bytes).unwrap();
         dict.set_item("modified", self.modified).unwrap();
-        if let Some(schema) = self.schema {
-            dict.set_item("schema", schema.into_pydict(py)).unwrap();
+        match self.schema {
+            Some(Ok(schema)) => dict.set_item("schema", schema.into_pydict(py)).unwrap(),
+            Some(Err(error)) => dict
+                .set_item("schema_error", format!("{}: {error}", self.path))
+                .unwrap(),
+            None => (),
         }
         dict.into_py(py)
     }
@@ -405,6 +409,43 @@ mod tests {
         );
         assert!(base.join("_query_engine/refresh/status.json").exists());
         fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn mixed_orders_preserve_nullable_values_and_disable_unknown_extrema() {
+        use arrow_array::{Array, Float64Array};
+        use parquet::basic::SortOrder;
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/column-orders/mixed.parquet");
+        let reader = parquet_reader::open(&path).unwrap();
+        let footer = reader.metadata().file_metadata();
+        assert_eq!(footer.column_order(0).sort_order(), SortOrder::SIGNED);
+        assert_eq!(footer.column_order(3).sort_order(), SortOrder::UNDEFINED);
+        let batch = reader.build().unwrap().next().unwrap().unwrap();
+        let depth = batch
+            .column(3)
+            .as_any()
+            .downcast_ref::<Float64Array>()
+            .unwrap();
+        assert_eq!(depth.value(0), 1.25);
+        assert!(depth.is_null(1));
+    }
+
+    #[test]
+    fn disappeared_after_discovery() {
+        let base = temp_path("gone");
+        fs::create_dir(&base).unwrap();
+        let path = base.join("gone.parquet");
+        fs::write(&path, []).unwrap();
+        assert_eq!(iter_catalog_files(&base, None), [path.clone()]);
+        fs::remove_file(&path).unwrap();
+        assert!(build_entry(&base, &path, None).is_none());
+        let error = parquet_reader::open(&path)
+            .err()
+            .expect("missing input")
+            .display_message();
+        assert!(error.contains("gone.parquet"));
+        fs::remove_dir(base).unwrap();
     }
 
     #[test]

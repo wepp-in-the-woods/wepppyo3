@@ -18,6 +18,7 @@ All evidence artifacts must separate:
 - `Ran:` executed command evidence.
 
 ## Package index
+- [Forest native compatibility](20261218-forest-native-compatibility-001/package.md) - completed, WEPPpy pin pending
 - `20260908-ashpost-native-001/`
   - Status: `completed`
   - Purpose: bound per-hillslope ash-model scheduling and replace

@@ -11,6 +11,8 @@ pyo3 = { version = "0.22", features = ["extension-module"] }
 arrow-array = "53.4.1"
 arrow-schema = "53.4.1"
 parquet = "53.4.1"
+# Same protocol and features as parquet 53.4.1 for the shared footer reader.
+thrift = { version = "0.17", default-features = false }
 fast-float = "0.2"
 memchr = "2"
 flate2 = "1"

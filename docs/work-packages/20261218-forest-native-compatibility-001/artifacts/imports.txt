@@ -1,0 +1,100 @@
+--- original
+/home/workdir/wepppy/.venv/bin/python 3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0] cpython-312-x86_64-linux-gnu
+/tmp/forest-compat.1CZ6UrEQ/original/wepppyo3/__init__.py de19b64c347a426430b7242a85768149a306d63bf8124b3f02e05f3d1905ea1b
+/tmp/forest-compat.1CZ6UrEQ/original/wepppyo3/wepp_interchange/__init__.py 044393860f78d885cef372a5252c591bd7ded5a123cff66dd186d585905e5f5e
+/tmp/forest-compat.1CZ6UrEQ/original/wepppyo3/wepp_interchange/wepp_interchange_rust.so 0803db0fbea346792760eff535a1912010027d3f17c4739f41598874c49133ba
+activate /home/workdir/wepppy-forest-rs-plan/wepppy/query_engine/activate.py
+pyarrow 16.1.0
+duckdb 1.1.1
+numpy 1.26.0
+pandas 2.2.2
+pytest 8.4.2
+API ['ag_fields_hbp_header', 'ag_fields_hillslope_ebe_files_to_parquet', 'ag_fields_hillslope_element_files_to_parquet', 'ag_fields_hillslope_loss_files_to_parquet', 'ag_fields_hillslope_pass_files_to_parquet', 'ag_fields_hillslope_soil_files_to_parquet', 'ag_fields_hillslope_wat_files_to_parquet', 'ashpost_to_parquet', 'catalog_scan', 'combine_hillslope_pass_files', 'combine_weighted_hillslope_pass_files', 'hbp_physical_day_calendar', 'hillslope_chemistry_to_parquet', 'hillslope_ebe_files_to_parquet', 'hillslope_ebe_to_columns', 'hillslope_element_files_to_parquet', 'hillslope_element_to_columns', 'hillslope_loss_files_to_parquet', 'hillslope_loss_to_columns', 'hillslope_pass_files_to_parquet', 'hillslope_pass_to_columns', 'hillslope_soil_files_to_parquet', 'hillslope_soil_to_columns', 'hillslope_wat_files_to_parquet', 'hillslope_wat_to_columns', 'hillslope_watbal_to_parquet', 'hillslope_watbal_wepp_ids', 'palouse_surface_conductivity', 'roads_pass_geometry', 'roads_wat_geometry', 'roads_water_to_parquet', 'segment_single_ofe_slope', 'segment_single_ofe_slope_at_breakpoints', 'soil_anisotropy_values', 'totalwatsed3_to_parquet', 'watershed_chan_peak_to_parquet', 'watershed_chanwb_to_parquet', 'watershed_chnwb_to_parquet', 'watershed_ebe_to_parquet', 'watershed_loss_to_parquet', 'watershed_pass_cli_hint', 'watershed_pass_to_parquet', 'watershed_soil_to_parquet', 'watershed_tc_out_to_parquet']
+WAT fields 0
+columns ValueError /tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files/output/H1.hbp: unsupported schema minor
+writer ValueError /tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files/output/H1.hbp: unsupported schema minor
+header ValueError /tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files/output/H1.hbp: unsupported schema minor
+weighted ValueError /tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files/output/H1.hbp: unsupported schema minor
+IDs ValueError Parquet error: Could not parse metadata: bad data
+annual ValueError Parquet error: Could not parse metadata: bad data
+total RuntimeError Parquet error: Parquet error: Could not parse metadata: bad data
+--- parent
+/home/workdir/wepppy/.venv/bin/python 3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0] cpython-312-x86_64-linux-gnu
+/tmp/forest-compat.1CZ6UrEQ/parent/wepppyo3/__init__.py de19b64c347a426430b7242a85768149a306d63bf8124b3f02e05f3d1905ea1b
+/tmp/forest-compat.1CZ6UrEQ/parent/wepppyo3/wepp_interchange/__init__.py 044393860f78d885cef372a5252c591bd7ded5a123cff66dd186d585905e5f5e
+/tmp/forest-compat.1CZ6UrEQ/parent/wepppyo3/wepp_interchange/wepp_interchange_rust.so 175fd507126419862ee315aebce165ec0edfbe04321de69e808aff22503a1755
+activate /home/workdir/wepppy-forest-rs-plan/wepppy/query_engine/activate.py
+pyarrow 16.1.0
+duckdb 1.1.1
+numpy 1.26.0
+pandas 2.2.2
+pytest 8.4.2
+API ['ag_fields_hbp_header', 'ag_fields_hillslope_ebe_files_to_parquet', 'ag_fields_hillslope_element_files_to_parquet', 'ag_fields_hillslope_loss_files_to_parquet', 'ag_fields_hillslope_pass_files_to_parquet', 'ag_fields_hillslope_soil_files_to_parquet', 'ag_fields_hillslope_wat_files_to_parquet', 'ashpost_to_parquet', 'catalog_scan', 'combine_hillslope_pass_files', 'combine_weighted_hillslope_pass_files', 'hbp_physical_day_calendar', 'hillslope_chemistry_to_parquet', 'hillslope_ebe_files_to_parquet', 'hillslope_ebe_to_columns', 'hillslope_element_files_to_parquet', 'hillslope_element_to_columns', 'hillslope_loss_files_to_parquet', 'hillslope_loss_to_columns', 'hillslope_pass_files_to_parquet', 'hillslope_pass_to_columns', 'hillslope_soil_files_to_parquet', 'hillslope_soil_to_columns', 'hillslope_wat_files_to_parquet', 'hillslope_wat_to_columns', 'hillslope_watbal_to_parquet', 'hillslope_watbal_wepp_ids', 'palouse_surface_conductivity', 'roads_pass_geometry', 'roads_wat_geometry', 'roads_water_to_parquet', 'segment_single_ofe_slope', 'segment_single_ofe_slope_at_breakpoints', 'soil_anisotropy_values', 'totalwatsed3_to_parquet', 'watershed_chan_peak_to_parquet', 'watershed_chanwb_to_parquet', 'watershed_chnwb_to_parquet', 'watershed_ebe_to_parquet', 'watershed_loss_to_parquet', 'watershed_pass_cli_hint', 'watershed_pass_to_parquet', 'watershed_soil_to_parquet', 'watershed_tc_out_to_parquet']
+WAT fields 0
+columns 365
+writer 365
+header ValueError /tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files/output/H1.hbp: AgFields weighted routing requires daily or source-component HBP inputs
+weighted ValueError /tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files/output/H1.hbp: AgFields weighted routing requires daily or source-component HBP inputs
+IDs ValueError Parquet error: Could not parse metadata: bad data
+annual ValueError Parquet error: Could not parse metadata: bad data
+total RuntimeError Parquet error: Parquet error: Could not parse metadata: bad data
+--- finalstage
+/home/workdir/wepppy/.venv/bin/python 3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0] cpython-312-x86_64-linux-gnu
+/tmp/forest-compat.1CZ6UrEQ/finalstage/wepppyo3/__init__.py de19b64c347a426430b7242a85768149a306d63bf8124b3f02e05f3d1905ea1b
+/tmp/forest-compat.1CZ6UrEQ/finalstage/wepppyo3/wepp_interchange/__init__.py 044393860f78d885cef372a5252c591bd7ded5a123cff66dd186d585905e5f5e
+/tmp/forest-compat.1CZ6UrEQ/finalstage/wepppyo3/wepp_interchange/wepp_interchange_rust.so 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+activate /home/workdir/wepppy-forest-rs-plan/wepppy/query_engine/activate.py
+pyarrow 16.1.0
+duckdb 1.1.1
+numpy 1.26.0
+pandas 2.2.2
+pytest 8.4.2
+API ['ag_fields_hbp_header', 'ag_fields_hillslope_ebe_files_to_parquet', 'ag_fields_hillslope_element_files_to_parquet', 'ag_fields_hillslope_loss_files_to_parquet', 'ag_fields_hillslope_pass_files_to_parquet', 'ag_fields_hillslope_soil_files_to_parquet', 'ag_fields_hillslope_wat_files_to_parquet', 'ashpost_to_parquet', 'catalog_scan', 'combine_hillslope_pass_files', 'combine_weighted_hillslope_pass_files', 'hbp_physical_day_calendar', 'hillslope_chemistry_to_parquet', 'hillslope_ebe_files_to_parquet', 'hillslope_ebe_to_columns', 'hillslope_element_files_to_parquet', 'hillslope_element_to_columns', 'hillslope_loss_files_to_parquet', 'hillslope_loss_to_columns', 'hillslope_pass_files_to_parquet', 'hillslope_pass_to_columns', 'hillslope_soil_files_to_parquet', 'hillslope_soil_to_columns', 'hillslope_wat_files_to_parquet', 'hillslope_wat_to_columns', 'hillslope_watbal_to_parquet', 'hillslope_watbal_wepp_ids', 'palouse_surface_conductivity', 'roads_pass_geometry', 'roads_wat_geometry', 'roads_water_to_parquet', 'segment_single_ofe_slope', 'segment_single_ofe_slope_at_breakpoints', 'soil_anisotropy_values', 'totalwatsed3_to_parquet', 'watershed_chan_peak_to_parquet', 'watershed_chanwb_to_parquet', 'watershed_chnwb_to_parquet', 'watershed_ebe_to_parquet', 'watershed_loss_to_parquet', 'watershed_pass_cli_hint', 'watershed_pass_to_parquet', 'watershed_soil_to_parquet', 'watershed_tc_out_to_parquet']
+WAT fields 32
+columns 365
+writer 365
+header ValueError /tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files/output/H1.hbp: AgFields weighted routing requires daily or source-component HBP inputs
+weighted ValueError /tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files/output/H1.hbp: AgFields weighted routing requires daily or source-component HBP inputs
+IDs [1]
+annual {'input_rows': 365, 'rows_written': 2, 'ofe_keys': 1}
+total 365
+--- packaged
+/home/workdir/wepppy/.venv/bin/python 3.12.3 (main, Dec 15 2026, 18:28:39) [GCC 13.3.0] cpython-312-x86_64-linux-gnu
+/home/workdir/wepppyo3-forest-compatibility/release/linux/py312/wepppyo3/__init__.py de19b64c347a426430b7242a85768149a306d63bf8124b3f02e05f3d1905ea1b
+/home/workdir/wepppyo3-forest-compatibility/release/linux/py312/wepppyo3/wepp_interchange/__init__.py 044393860f78d885cef372a5252c591bd7ded5a123cff66dd186d585905e5f5e
+/home/workdir/wepppyo3-forest-compatibility/release/linux/py312/wepppyo3/wepp_interchange/wepp_interchange_rust.so 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+activate /home/workdir/wepppy-forest-rs-plan/wepppy/query_engine/activate.py
+pyarrow 16.1.0
+duckdb 1.1.1
+numpy 1.26.0
+pandas 2.2.2
+pytest 8.4.2
+API ['ag_fields_hbp_header', 'ag_fields_hillslope_ebe_files_to_parquet', 'ag_fields_hillslope_element_files_to_parquet', 'ag_fields_hillslope_loss_files_to_parquet', 'ag_fields_hillslope_pass_files_to_parquet', 'ag_fields_hillslope_soil_files_to_parquet', 'ag_fields_hillslope_wat_files_to_parquet', 'ashpost_to_parquet', 'catalog_scan', 'combine_hillslope_pass_files', 'combine_weighted_hillslope_pass_files', 'hbp_physical_day_calendar', 'hillslope_chemistry_to_parquet', 'hillslope_ebe_files_to_parquet', 'hillslope_ebe_to_columns', 'hillslope_element_files_to_parquet', 'hillslope_element_to_columns', 'hillslope_loss_files_to_parquet', 'hillslope_loss_to_columns', 'hillslope_pass_files_to_parquet', 'hillslope_pass_to_columns', 'hillslope_soil_files_to_parquet', 'hillslope_soil_to_columns', 'hillslope_wat_files_to_parquet', 'hillslope_wat_to_columns', 'hillslope_watbal_to_parquet', 'hillslope_watbal_wepp_ids', 'palouse_surface_conductivity', 'roads_pass_geometry', 'roads_wat_geometry', 'roads_water_to_parquet', 'segment_single_ofe_slope', 'segment_single_ofe_slope_at_breakpoints', 'soil_anisotropy_values', 'totalwatsed3_to_parquet', 'watershed_chan_peak_to_parquet', 'watershed_chanwb_to_parquet', 'watershed_chnwb_to_parquet', 'watershed_ebe_to_parquet', 'watershed_loss_to_parquet', 'watershed_pass_cli_hint', 'watershed_pass_to_parquet', 'watershed_soil_to_parquet', 'watershed_tc_out_to_parquet']
+WAT fields 32
+columns 365
+writer 365
+header ValueError /tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files/output/H1.hbp: AgFields weighted routing requires daily or source-component HBP inputs
+weighted ValueError /tmp/forest-compat.1CZ6UrEQ/fresh/examples/run-files/output/H1.hbp: AgFields weighted routing requires daily or source-component HBP inputs
+IDs [1]
+annual {'input_rows': 365, 'rows_written': 2, 'ofe_keys': 1}
+total 365
+--- worker
+/opt/venv/bin/python 3.12.16 (main, Nov  5 2026, 07:58:20) [GCC 14.2.0] cpython-312-x86_64-linux-gnu
+/candidate/wepppyo3/__init__.py de19b64c347a426430b7242a85768149a306d63bf8124b3f02e05f3d1905ea1b
+/candidate/wepppyo3/wepp_interchange/__init__.py 044393860f78d885cef372a5252c591bd7ded5a123cff66dd186d585905e5f5e
+/candidate/wepppyo3/wepp_interchange/wepp_interchange_rust.so 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+activate /plan/wepppy/query_engine/activate.py
+pyarrow 23.0.1
+duckdb 1.1.1
+numpy 1.26.0
+pandas 2.2.2
+pytest 9.0.3
+API ['ag_fields_hbp_header', 'ag_fields_hillslope_ebe_files_to_parquet', 'ag_fields_hillslope_element_files_to_parquet', 'ag_fields_hillslope_loss_files_to_parquet', 'ag_fields_hillslope_pass_files_to_parquet', 'ag_fields_hillslope_soil_files_to_parquet', 'ag_fields_hillslope_wat_files_to_parquet', 'ashpost_to_parquet', 'catalog_scan', 'combine_hillslope_pass_files', 'combine_weighted_hillslope_pass_files', 'hbp_physical_day_calendar', 'hillslope_chemistry_to_parquet', 'hillslope_ebe_files_to_parquet', 'hillslope_ebe_to_columns', 'hillslope_element_files_to_parquet', 'hillslope_element_to_columns', 'hillslope_loss_files_to_parquet', 'hillslope_loss_to_columns', 'hillslope_pass_files_to_parquet', 'hillslope_pass_to_columns', 'hillslope_soil_files_to_parquet', 'hillslope_soil_to_columns', 'hillslope_wat_files_to_parquet', 'hillslope_wat_to_columns', 'hillslope_watbal_to_parquet', 'hillslope_watbal_wepp_ids', 'palouse_surface_conductivity', 'roads_pass_geometry', 'roads_wat_geometry', 'roads_water_to_parquet', 'segment_single_ofe_slope', 'segment_single_ofe_slope_at_breakpoints', 'soil_anisotropy_values', 'totalwatsed3_to_parquet', 'watershed_chan_peak_to_parquet', 'watershed_chanwb_to_parquet', 'watershed_chnwb_to_parquet', 'watershed_ebe_to_parquet', 'watershed_loss_to_parquet', 'watershed_pass_cli_hint', 'watershed_pass_to_parquet', 'watershed_soil_to_parquet', 'watershed_tc_out_to_parquet']
+WAT fields 32
+columns 365
+writer 365
+header ValueError /fresh/output/H1.hbp: AgFields weighted routing requires daily or source-component HBP inputs
+weighted ValueError /fresh/output/H1.hbp: AgFields weighted routing requires daily or source-component HBP inputs
+IDs [1]
+annual {'input_rows': 365, 'rows_written': 2, 'ofe_keys': 1}
+total 365

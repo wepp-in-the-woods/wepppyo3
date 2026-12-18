@@ -1,0 +1,30 @@
+>>> WEPPpyo3 interchange import OK: /home/workdir/wepppyo3-forest-compatibility/release/linux/py312/wepppyo3/wepp_interchange/wepp_interchange_rust.so
+>>> WEPPpyo3 interchange SHA256: 0803db0fbea346792760eff535a1912010027d3f17c4739f41598874c49133ba
+
+new.pre
+Traceback (most recent call last):
+  File "/home/workdir/wepppy-forest-rs-plan/docker/wepppyo3-interchange-preflight.py", line 96, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/workdir/wepppy-forest-rs-plan/docker/wepppyo3-interchange-preflight.py", line 84, in main
+    extension, artifact_sha256 = validate_wepppyo3_interchange()
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/workdir/wepppy-forest-rs-plan/docker/wepppyo3-interchange-preflight.py", line 75, in validate_wepppyo3_interchange
+    raise RuntimeError(
+RuntimeError: service requires the WEPPpy-vendored WEPPpyo3 interchange artifact; expected SHA256 0803db0fbea346792760eff535a1912010027d3f17c4739f41598874c49133ba, found 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+
+new.scratch
+>>> WEPPpyo3 interchange import OK: /home/workdir/wepppyo3-forest-compatibility/release/linux/py312/wepppyo3/wepp_interchange/wepp_interchange_rust.so
+>>> WEPPpyo3 interchange SHA256: 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023
+
+mismatch.pre
+Traceback (most recent call last):
+  File "/tmp/forest-compat.1CZ6UrEQ/preflight.py", line 96, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/tmp/forest-compat.1CZ6UrEQ/preflight.py", line 84, in main
+    extension, artifact_sha256 = validate_wepppyo3_interchange()
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/forest-compat.1CZ6UrEQ/preflight.py", line 75, in validate_wepppyo3_interchange
+    raise RuntimeError(
+RuntimeError: service requires the WEPPpy-vendored WEPPpyo3 interchange artifact; expected SHA256 6c12fb0679f34551933e45ef4fcc94258deaad5f2da725f652f6feb7c3e7f023, found 0803db0fbea346792760eff535a1912010027d3f17c4739f41598874c49133ba

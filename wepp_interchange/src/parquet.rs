@@ -1,3 +1,6 @@
+#[path = "parquet_reader.rs"]
+pub(crate) mod reader;
+
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io;
@@ -48,7 +51,11 @@ impl ParquetSink {
         Self::try_new_with_mode(path, schema, None)
     }
 
-    pub fn for_sources(path: &Path, schema: Schema, count: usize) -> Result<Self, InterchangeError> {
+    pub fn for_sources(
+        path: &Path,
+        schema: Schema,
+        count: usize,
+    ) -> Result<Self, InterchangeError> {
         let mut sink = Self::try_new(path, schema)?;
         // Keep mixed groups small for per-hillslope readers. Leave half the
         // physical budget available for Arrow splits on unusually large sources.
@@ -656,7 +663,11 @@ mod tests {
         let mut expected = 0;
         for batch in reader.build().unwrap() {
             let batch = batch.unwrap();
-            let values = batch.column(0).as_any().downcast_ref::<Int32Array>().unwrap();
+            let values = batch
+                .column(0)
+                .as_any()
+                .downcast_ref::<Int32Array>()
+                .unwrap();
             for id in values.values() {
                 assert_eq!(*id, expected);
                 expected += 1;
@@ -672,7 +683,8 @@ mod tests {
         let schema = Schema::new(vec![Field::new("value", DataType::Int32, true)]);
         let mut sink = ParquetSink::try_new(&path, schema).unwrap();
         let rows = parquet::file::properties::DEFAULT_MAX_ROW_GROUP_SIZE + 1;
-        sink.write_chunk(one_col_chunk(vec![Some(4); rows])).unwrap();
+        sink.write_chunk(one_col_chunk(vec![Some(4); rows]))
+            .unwrap();
         let summary = sink.finish().unwrap();
         let reader = ParquetRecordBatchReaderBuilder::try_new(File::open(&path).unwrap()).unwrap();
         assert_eq!(summary.rows_written, rows);

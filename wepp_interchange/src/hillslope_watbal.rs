@@ -1,19 +1,17 @@
 //! Bounded hillslope/year water-balance cache producer. WEPPpy owns mapping policy.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs::File;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use arrow_array::*;
 use arrow_schema::{DataType, Field, Schema};
-use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use parquet::arrow::ProjectionMask;
 use parquet::file::statistics::Statistics;
 use pyo3::exceptions::{PyKeyError, PyOSError, PyValueError};
 use pyo3::PyResult;
 
 use crate::arrow_support::Chunk;
-use crate::parquet::ParquetSink;
+use crate::parquet::{reader as parquet_reader, ParquetSink};
 
 const INPUT: [&str; 12] = [
     "wepp_id",
@@ -52,8 +50,7 @@ fn reader(
     path: &Path,
     names: &[&str],
 ) -> PyResult<parquet::arrow::arrow_reader::ParquetRecordBatchReader> {
-    let builder =
-        ParquetRecordBatchReaderBuilder::try_new(File::open(path).map_err(io)?).map_err(invalid)?;
+    let builder = parquet_reader::open_py(path)?;
     let schema = builder.schema();
     let mut indices = Vec::new();
     for name in names {
@@ -84,7 +81,7 @@ fn reader(
         .with_projection(projection)
         .with_batch_size(BATCH_ROWS)
         .build()
-        .map_err(invalid)
+        .map_err(|e| invalid(parquet_reader::at(path, e)))
 }
 
 fn key(array: &dyn Array, row: usize, optional: bool) -> PyResult<Option<i64>> {
@@ -212,7 +209,7 @@ impl Sum {
 pub fn wepp_ids(path: &Path) -> PyResult<Vec<i64>> {
     let mut ids = BTreeSet::new();
     for batch in reader(path, &["wepp_id"])? {
-        let batch = batch.map_err(invalid)?;
+        let batch = batch.map_err(|e| invalid(parquet_reader::at(path, e)))?;
         for row in 0..batch.num_rows() {
             ids.insert(
                 key(batch.column(0).as_ref(), row, false)?
@@ -238,43 +235,95 @@ fn geometry(path: &Path, mapping: &HashMap<i64, i64>) -> PyResult<Geometry> {
     let mut result = Geometry::default();
     // Constant exact row-group bounds prove stationary geometry without
     // decoding millions of repeated single-OFE rows. Other layouts scan below.
-    let builder = ParquetRecordBatchReaderBuilder::try_new(File::open(path).map_err(io)?).map_err(invalid)?;
-    let indices: Option<Vec<_>> = ["wepp_id", "ofe_id", "Area"].iter().map(|name|
-        builder.parquet_schema().columns().iter().position(|c| c.path().string() == *name)
-    ).collect();
-    let signed_keys = ["wepp_id", "ofe_id"].iter().all(|name|
-        builder.schema().field_with_name(name).map(|field|
-            matches!(field.data_type(), DataType::Int8 | DataType::Int16 | DataType::Int32 | DataType::Int64)).unwrap_or(false));
-    if let Some(indices) = indices.filter(|_| signed_keys) {
-        let records: Option<Vec<_>> = builder.metadata().row_groups().iter().map(|group| {
-            let integer = |index| {
-                let stats = group.column(index).statistics()?;
-                if stats.null_count_opt() != Some(0) || !stats.min_is_exact() || !stats.max_is_exact() { return None; }
-                match stats {
-                    Statistics::Int32(s) if s.min_opt()? == s.max_opt()? => Some(i64::from(*s.min_opt()?)),
-                    Statistics::Int64(s) if s.min_opt()? == s.max_opt()? => Some(*s.min_opt()?),
-                    _ => None,
+    let builder = parquet_reader::open_py(path)?;
+    let indices: Option<Vec<_>> = ["wepp_id", "ofe_id", "Area"]
+        .iter()
+        .map(|name| {
+            builder
+                .parquet_schema()
+                .columns()
+                .iter()
+                .position(|c| c.path().string() == *name)
+        })
+        .collect();
+    let signed_keys = ["wepp_id", "ofe_id"].iter().all(|name| {
+        builder
+            .schema()
+            .field_with_name(name)
+            .map(|field| {
+                matches!(
+                    field.data_type(),
+                    DataType::Int8 | DataType::Int16 | DataType::Int32 | DataType::Int64
+                )
+            })
+            .unwrap_or(false)
+    });
+    // Unknown column orders cannot prove constant geometry from extrema.
+    let known_orders = builder
+        .metadata()
+        .file_metadata()
+        .column_orders()
+        .is_none_or(|orders| {
+            orders
+                .iter()
+                .all(|order| order.sort_order() != parquet::basic::SortOrder::UNDEFINED)
+        });
+    if let Some(indices) = indices.filter(|_| signed_keys && known_orders) {
+        let records: Option<Vec<_>> = builder
+            .metadata()
+            .row_groups()
+            .iter()
+            .map(|group| {
+                let integer = |index| {
+                    let stats = group.column(index).statistics()?;
+                    if stats.null_count_opt() != Some(0)
+                        || !stats.min_is_exact()
+                        || !stats.max_is_exact()
+                    {
+                        return None;
+                    }
+                    match stats {
+                        Statistics::Int32(s) if s.min_opt()? == s.max_opt()? => {
+                            Some(i64::from(*s.min_opt()?))
+                        }
+                        Statistics::Int64(s) if s.min_opt()? == s.max_opt()? => Some(*s.min_opt()?),
+                        _ => None,
+                    }
+                };
+                let stats = group.column(indices[2]).statistics()?;
+                if stats.null_count_opt() != Some(0)
+                    || !stats.min_is_exact()
+                    || !stats.max_is_exact()
+                {
+                    return None;
                 }
-            };
-            let stats = group.column(indices[2]).statistics()?;
-            if stats.null_count_opt() != Some(0) || !stats.min_is_exact() || !stats.max_is_exact() { return None; }
-            let area = match stats {
-                Statistics::Double(s) if s.min_opt()? == s.max_opt()? => *s.min_opt()?,
-                Statistics::Float(s) if s.min_opt()? == s.max_opt()? => f64::from(*s.min_opt()?),
-                _ => return None,
-            };
-            Some((integer(indices[0])?, integer(indices[1])?, area))
-        }).collect();
+                let area = match stats {
+                    Statistics::Double(s) if s.min_opt()? == s.max_opt()? => *s.min_opt()?,
+                    Statistics::Float(s) if s.min_opt()? == s.max_opt()? => {
+                        f64::from(*s.min_opt()?)
+                    }
+                    _ => return None,
+                };
+                Some((integer(indices[0])?, integer(indices[1])?, area))
+            })
+            .collect();
         if let Some(records) = records {
-            for (wepp, ofe, area) in records { add_geometry(&mut result, mapping, wepp, ofe, area)?; }
+            for (wepp, ofe, area) in records {
+                add_geometry(&mut result, mapping, wepp, ofe, area)?;
+            }
             return Ok(result);
         }
     }
     for batch in reader(path, &["wepp_id", "ofe_id", "Area"])? {
-        let batch = batch.map_err(invalid)?;
-        let columns = ["wepp_id", "ofe_id", "Area"].iter().map(|name|
-            batch.column_by_name(name).ok_or_else(|| invalid("missing geometry"))
-        ).collect::<PyResult<Vec<_>>>()?;
+        let batch = batch.map_err(|e| invalid(parquet_reader::at(path, e)))?;
+        let columns = ["wepp_id", "ofe_id", "Area"]
+            .iter()
+            .map(|name| {
+                batch
+                    .column_by_name(name)
+                    .ok_or_else(|| invalid("missing geometry"))
+            })
+            .collect::<PyResult<Vec<_>>>()?;
         for row in 0..batch.num_rows() {
             let wepp = key(columns[0].as_ref(), row, false)?.unwrap();
             let ofe = key(columns[1].as_ref(), row, false)?.unwrap();
@@ -285,21 +334,37 @@ fn geometry(path: &Path, mapping: &HashMap<i64, i64>) -> PyResult<Geometry> {
     Ok(result)
 }
 
-fn add_geometry(result: &mut Geometry, mapping: &HashMap<i64, i64>, wepp: i64, ofe: i64, area: f64) -> PyResult<()> {
-            if !area.is_finite() || area <= 0.0 {
-                return Err(invalid("hillslope watbal Area must be finite and positive"));
-            }
-            let topaz = mapping.get(&wepp).ok_or_else(|| PyKeyError::new_err(wepp))?;
-            if let Some(prior) = result.areas.get(&(wepp, ofe)) {
-                if *prior != area { return Err(invalid("changing hillslope watbal Area")); }
-            } else {
-                result.areas.insert((wepp, ofe), area);
-                *result.counts.entry(*topaz).or_default() += 1;
-                let total = result.hills.entry(wepp).or_default();
-                *total += area;
-                if !total.is_finite() { return Err(invalid("hillslope watbal area overflow")); }
-            }
-            result.terminal.entry(wepp).and_modify(|v| *v = (*v).max(ofe)).or_insert(ofe);
+fn add_geometry(
+    result: &mut Geometry,
+    mapping: &HashMap<i64, i64>,
+    wepp: i64,
+    ofe: i64,
+    area: f64,
+) -> PyResult<()> {
+    if !area.is_finite() || area <= 0.0 {
+        return Err(invalid("hillslope watbal Area must be finite and positive"));
+    }
+    let topaz = mapping
+        .get(&wepp)
+        .ok_or_else(|| PyKeyError::new_err(wepp))?;
+    if let Some(prior) = result.areas.get(&(wepp, ofe)) {
+        if *prior != area {
+            return Err(invalid("changing hillslope watbal Area"));
+        }
+    } else {
+        result.areas.insert((wepp, ofe), area);
+        *result.counts.entry(*topaz).or_default() += 1;
+        let total = result.hills.entry(wepp).or_default();
+        *total += area;
+        if !total.is_finite() {
+            return Err(invalid("hillslope watbal area overflow"));
+        }
+    }
+    result
+        .terminal
+        .entry(wepp)
+        .and_modify(|v| *v = (*v).max(ofe))
+        .or_insert(ofe);
     Ok(())
 }
 
@@ -315,7 +380,8 @@ pub fn produce(
     mapping: &HashMap<i64, i64>,
     pandas_metadata: Option<&str>,
 ) -> PyResult<(usize, usize, usize)> {
-    let input_identity = std::fs::canonicalize(path).map_err(io)?;
+    let input_identity =
+        std::fs::canonicalize(path).map_err(|e| io(format!("{}: {e}", path.display())))?;
     if output == path
         || (output.exists() && std::fs::canonicalize(output).map_err(io)? == input_identity)
     {
@@ -339,7 +405,7 @@ pub fn produce(
     let mut daily: HashMap<(i64, i64, i64), NativeDay> = HashMap::new();
     let mut input_rows = 0;
     for batch in reader(path, &INPUT)? {
-        let batch = batch.map_err(invalid)?;
+        let batch = batch.map_err(|e| invalid(parquet_reader::at(path, e)))?;
         let columns = INPUT
             .iter()
             .map(|name| {
@@ -368,13 +434,19 @@ pub fn produce(
                 }
                 current_days = observations.remove(&observation_key).unwrap_or_default();
                 current_observation_key = Some(observation_key);
-                current_topaz = *mapping.get(&wepp).ok_or_else(|| PyKeyError::new_err(wepp))?;
+                current_topaz = *mapping
+                    .get(&wepp)
+                    .ok_or_else(|| PyKeyError::new_err(wepp))?;
                 current_single = geometry.counts.get(&current_topaz) == Some(&1);
             }
             // Canonical rows are chronological. Keep a compact sorted day set;
             // unordered callers retain the same duplicate check without hashing
             // every observation on the normal path.
-            if current_days.last().map(|prior| *prior < day).unwrap_or(true) {
+            if current_days
+                .last()
+                .map(|prior| *prior < day)
+                .unwrap_or(true)
+            {
                 current_days.push(day);
             } else {
                 match current_days.binary_search(&day) {
@@ -389,11 +461,14 @@ pub fn produce(
             }
             if current_single {
                 if !number(columns[5].as_ref(), row)?.is_finite()
-                    || !number(columns[6].as_ref(), row)?.is_finite() {
+                    || !number(columns[6].as_ref(), row)?.is_finite()
+                {
                     return Err(invalid("nonfinite hillslope terminal flux"));
                 }
                 let sums = flux.entry((topaz, year)).or_default();
-                for i in 0..7 { sums[i].add(numeric[i][row])?; }
+                for i in 0..7 {
+                    sums[i].add(numeric[i][row])?;
+                }
                 continue;
             }
             let terminal = geometry.terminal[&wepp];
@@ -404,7 +479,9 @@ pub fn produce(
                     return Err(invalid("nonfinite hillslope terminal flux"));
                 }
                 Some([q * geometry.hills[&wepp], lateral * area])
-            } else { None };
+            } else {
+                None
+            };
             let day_sums = daily.entry((wepp, year, day)).or_default();
             for (target, source) in [0, 1, 4, 5, 6].iter().enumerate() {
                 day_sums.local[target].add(numeric[*source][row] * area)?;
@@ -421,10 +498,14 @@ pub fn produce(
     // Native outlet selection precedes mapping. Local fields keep represented
     // area; outlet volumes use the complete stationary native footprint.
     let mut native_counts: HashMap<i64, usize> = HashMap::new();
-    for wepp in geometry.hills.keys() { *native_counts.entry(mapping[wepp]).or_default() += 1; }
+    for wepp in geometry.hills.keys() {
+        *native_counts.entry(mapping[wepp]).or_default() += 1;
+    }
     let mut mapped: HashMap<(i64, i64, i64), [Sum; 9]> = HashMap::new();
     for ((wepp, year, day), values) in daily {
-        let outlet = values.outlet.ok_or_else(|| invalid("missing known hillslope terminal observation"))?;
+        let outlet = values
+            .outlet
+            .ok_or_else(|| invalid("missing known hillslope terminal observation"))?;
         let topaz = mapping[&wepp];
         if native_counts[&topaz] == 1 {
             let annual = flux.entry((topaz, year)).or_default();
@@ -436,7 +517,9 @@ pub fn produce(
             continue;
         }
         let sums = mapped.entry((topaz, year, day)).or_default();
-        for i in 0..6 { sums[i].add(values.local[i].value)?; }
+        for i in 0..6 {
+            sums[i].add(values.local[i].value)?;
+        }
         sums[6].add(outlet[0])?;
         sums[7].add(outlet[1])?;
         sums[8].add(geometry.hills[&wepp])?;
@@ -454,7 +537,9 @@ pub fn produce(
     for (wepp, area) in geometry.hills {
         let sum = topaz_areas.entry(mapping[&wepp]).or_default();
         *sum += area;
-        if !sum.is_finite() { return Err(invalid("hillslope watbal area overflow")); }
+        if !sum.is_finite() {
+            return Err(invalid("hillslope watbal area overflow"));
+        }
     }
     let empty = flux.is_empty();
     let mut schema = Schema::new(
@@ -476,9 +561,10 @@ pub fn produce(
             })
             .collect::<Vec<_>>(),
     );
-    schema
-        .metadata
-        .insert("hillslope_watbal_aggregation".into(), "mofe-water-v2".into());
+    schema.metadata.insert(
+        "hillslope_watbal_aggregation".into(),
+        "mofe-water-v2".into(),
+    );
     if let Some(metadata) = pandas_metadata {
         schema.metadata.insert("pandas".into(), metadata.into());
     }

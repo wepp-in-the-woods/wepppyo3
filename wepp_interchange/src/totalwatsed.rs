@@ -19,7 +19,9 @@ use parquet::schema::types::{SchemaDescriptor, Type};
 
 use crate::arrow_support::Chunk;
 use crate::errors::InterchangeError as Error;
-use crate::parquet::{commit_staged, ParquetSink, StagedParquet, WriteSummary};
+use crate::parquet::{
+    commit_staged, reader as parquet_reader, ParquetSink, StagedParquet, WriteSummary,
+};
 use crate::schema::VersionInfo;
 use crate::totalwatsed_schema::{output_schema, NAMES};
 
@@ -361,8 +363,9 @@ impl Source {
     fn open(path: &Path, metrics: Option<&[&str]>) -> Result<Self, Error> {
         let input = file(path)?;
         let file_bytes = input.metadata().map_err(|e| Error::io(path, e))?.len();
-        let metadata = ArrowReaderMetadata::load(&input, ArrowReaderOptions::default())?;
-        validate_metadata(metadata.metadata(), file_bytes)?;
+        let metadata = parquet_reader::metadata(&input).map_err(|e| parquet_reader::at(path, e))?;
+        validate_metadata(metadata.metadata(), file_bytes)
+            .map_err(|e| parquet_reader::at(path, e))?;
         let metadata = match metrics {
             Some(metrics) => project_metadata(metadata, metrics)?,
             None => metadata,
@@ -509,9 +512,10 @@ impl Source {
                 .with_row_groups((0..groups.len()).collect())
                 .with_projection(mask)
                 .with_batch_size(BATCH_ROWS)
-                .build()?;
+                .build()
+                .map_err(|e| parquet_reader::at(&self.path, e))?;
             for batch in reader {
-                let batch = batch?;
+                let batch = batch.map_err(|e| parquet_reader::at(&self.path, e))?;
                 let cols = names
                     .iter()
                     .map(|n| {
@@ -1288,7 +1292,7 @@ mod tests {
         for i in 4..9 {
             day.pass.add(i, Some(0.05));
         }
-        let mut row = finish_row(&[2020, 1, 1, 1, 1, 2020], &day, None, 1.0, 0.0, 0.0);
+        let row = finish_row(&[2020, 1, 1, 1, 1, 2020], &day, None, 1.0, 0.0, 0.0);
         let get = |name| row[NAMES.iter().position(|n| *n == name).unwrap()];
         assert_eq!(get("Runoff"), 0.1);
         assert_eq!(get("sed_del"), 0.25);

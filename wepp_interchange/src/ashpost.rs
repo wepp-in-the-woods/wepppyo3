@@ -1,18 +1,17 @@
 //! Streaming AshPost extraction; Python owns model and run lifecycle policy.
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs::{self, File};
+use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
 use arrow_array::*;
 use arrow_schema::{DataType, Field, Schema};
-use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use parquet::arrow::ProjectionMask;
 use pyo3::exceptions::{PyOSError, PyValueError};
 use pyo3::prelude::*;
 
 use crate::arrow_support::Chunk;
-use crate::parquet::ParquetSink;
+use crate::parquet::{reader as parquet_reader, ParquetSink};
 
 pub type ManifestEntry = (String, i64, f64, i64);
 pub type Metadata = HashMap<String, HashMap<String, String>>;
@@ -150,7 +149,7 @@ fn contained(root: &Path, relative: &str) -> PyResult<PathBuf> {
     Ok(current)
 }
 fn schema(path: &Path) -> PyResult<Schema> {
-    let reader = ParquetRecordBatchReaderBuilder::try_new(File::open(path)?).map_err(invalid)?;
+    let reader = parquet_reader::open_py(path)?;
     Ok(reader.schema().as_ref().clone())
 }
 fn scan(
@@ -158,7 +157,7 @@ fn scan(
     names: &[String],
     mut consume: impl FnMut(&RecordBatch) -> PyResult<()>,
 ) -> PyResult<usize> {
-    let builder = ParquetRecordBatchReaderBuilder::try_new(File::open(path)?).map_err(invalid)?;
+    let builder = parquet_reader::open_py(path)?;
     let indices = names
         .iter()
         .map(|n| builder.schema().index_of(n).map_err(invalid))
@@ -168,10 +167,10 @@ fn scan(
         .with_projection(mask)
         .with_batch_size(BATCH)
         .build()
-        .map_err(invalid)?;
+        .map_err(|e| invalid(parquet_reader::at(path, e)))?;
     let mut count = 0usize;
     for batch in reader {
-        let batch = batch.map_err(invalid)?;
+        let batch = batch.map_err(|e| invalid(parquet_reader::at(path, e)))?;
         count = count
             .checked_add(batch.num_rows())
             .ok_or_else(|| invalid("AshPost row count overflow"))?;
@@ -703,13 +702,10 @@ fn add_hydrology(
     let mut hydro: BTreeMap<(i64, i64), Vec<f64>> = BTreeMap::new();
     if let Some(path) = hydrology {
         let path = contained(root, path)?;
-        let schema = schema(&path)?;
-        let empty = ParquetRecordBatchReaderBuilder::try_new(File::open(&path)?)
-            .map_err(invalid)?
-            .metadata()
-            .file_metadata()
-            .num_rows()
-            == 0;
+        let builder = parquet_reader::open_py(&path)?;
+        let schema = builder.schema().clone();
+        let empty = builder.metadata().file_metadata().num_rows() == 0;
+        drop(builder);
         let mut names = [
             "year",
             "julian",
@@ -758,26 +754,46 @@ fn add_hydrology(
     let mut runoff: BTreeMap<(i64, i64), Sum> = BTreeMap::new();
     let mut runoff_nan = HashSet::new();
     if !ids.is_empty() {
-        let path = contained(root, wat.ok_or_else(|| invalid("AshPost requires H.pass runoff source"))?)?;
+        let path = contained(
+            root,
+            wat.ok_or_else(|| invalid("AshPost requires H.pass runoff source"))?,
+        )?;
         let selected = ids.iter().copied().collect::<HashSet<_>>();
-        let names = ["wepp_id", "year", "julian", "runvol"].iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let names = ["wepp_id", "year", "julian", "runvol"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>();
         let mut seen = HashSet::new();
         let mut total: BTreeMap<(i64, i64), Sum> = BTreeMap::new();
         let mut total_unavailable = HashSet::new();
         scan(&path, &names, |b| {
-            let cols = names.iter().map(|n| column(b, n)).collect::<PyResult<Vec<_>>>()?;
+            let cols = names
+                .iter()
+                .map(|n| column(b, n))
+                .collect::<PyResult<Vec<_>>>()?;
             for r in 0..b.num_rows() {
                 let native = key(number(cols[0], r)?, "WEPP ID")?;
-                let k = (key(number(cols[1], r)?, "year")?, key(number(cols[2], r)?, "julian")?);
-                if !seen.insert((native, k)) { return Err(invalid("duplicate AshPost PASS observation")); }
+                let k = (
+                    key(number(cols[1], r)?, "year")?,
+                    key(number(cols[2], r)?, "julian")?,
+                );
+                if !seen.insert((native, k)) {
+                    return Err(invalid("duplicate AshPost PASS observation"));
+                }
                 let value = number(cols[3], r)?;
-                if cols[3].is_null(r) || value.is_nan() { total_unavailable.insert(k); }
+                if cols[3].is_null(r) || value.is_nan() {
+                    total_unavailable.insert(k);
+                }
                 total.entry(k).or_default().add(value);
                 if selected.contains(&native) {
                     let sum = runoff.entry(k).or_default();
                     // Preserve SQL NULL omission and IEEE NaN propagation.
-                    if cols[3].is_null(r) { continue; }
-                    if value.is_nan() { runoff_nan.insert(k); }
+                    if cols[3].is_null(r) {
+                        continue;
+                    }
+                    if value.is_nan() {
+                        runoff_nan.insert(k);
+                    }
                     sum.add(value);
                 }
             }
@@ -797,9 +813,14 @@ fn add_hydrology(
                 if total_unavailable.contains(&k) || !volume.is_finite() {
                     runoff_nan.insert(k);
                 }
-                if !total_unavailable.contains(&k) && baseline.is_finite() && volume.is_finite()
-                    && (baseline - volume).abs() > 1e-8 + 1e-10 * baseline.abs() {
-                    return Err(invalid("AshPost PASS runoff disagrees with watershed baseline"));
+                if !total_unavailable.contains(&k)
+                    && baseline.is_finite()
+                    && volume.is_finite()
+                    && (baseline - volume).abs() > 1e-8 + 1e-10 * baseline.abs()
+                {
+                    return Err(invalid(
+                        "AshPost PASS runoff disagrees with watershed baseline",
+                    ));
                 }
             }
         }

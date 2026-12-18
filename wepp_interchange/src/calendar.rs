@@ -1,13 +1,12 @@
 use std::collections::HashMap;
-use std::fs::File;
 use std::path::Path;
 
+use crate::parquet::reader as parquet_reader;
 use arrow_array::{
     Array, Int16Array, Int32Array, Int64Array, Int8Array, UInt16Array, UInt32Array, UInt64Array,
     UInt8Array,
 };
 use arrow_schema::DataType;
-use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 
 use crate::errors::InterchangeError;
 
@@ -23,8 +22,7 @@ impl CalendarLookup {
 }
 
 pub fn load_cli_calendar(path: &Path) -> Result<CalendarLookup, InterchangeError> {
-    let reader = File::open(path).map_err(|err| InterchangeError::io(path, err))?;
-    let builder = ParquetRecordBatchReaderBuilder::try_new(reader)?;
+    let builder = parquet_reader::open(path)?;
     let schema = builder.schema().clone();
 
     let year_name = "year";
@@ -39,11 +37,14 @@ pub fn load_cli_calendar(path: &Path) -> Result<CalendarLookup, InterchangeError
         "da"
     };
 
-    let mut file_reader = builder.with_batch_size(1024 * 8).build()?;
+    let mut file_reader = builder
+        .with_batch_size(1024 * 8)
+        .build()
+        .map_err(|e| parquet_reader::at(path, e))?;
 
     let mut rows: Vec<(i32, i32, i32)> = Vec::new();
     for maybe_batch in &mut file_reader {
-        let batch = maybe_batch?;
+        let batch = maybe_batch.map_err(|e| parquet_reader::at(path, e))?;
         if batch.num_rows() == 0 {
             continue;
         }

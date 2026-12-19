@@ -179,6 +179,15 @@ The WEPP interchange bulk writers pack consecutive sources at large counts and r
 
 Gregorian HBP exports validate the payload of each storage slot and omit synthetic day 366 from common years. The calendar identifier returned by `hbp_physical_day_calendar()` lets model hosts verify support before running. Legacy policy exports retain their original representation. The reporting reader retains schema 1, daily 2.0 and both 2.1 profiles. It validates either the historical Forest source flag and 27 operands or the two counted 24-hour arrays (water in cubic meters and sediment in kilograms). Hourly producer IDs include `wepp-forest/hourly-v1`, `wepp-forest-rs/hourly-v1` and `openwepp-hillslope-cli`. Older `wepp-forest-rs` files use the exact EVENT length for their fixed state registry. Mixed layouts within one shard are rejected. Pass tables retain the daily fields as written. New hourly files carry equivalent duration and a positive deposition magnitude. Forest source records carry storm duration and signed deposition. Use the absolute value of `tdep` when comparing deposition across profiles and historical producers. The reported table has no per-hour columns.
 
+**HBP 2.3 reporting (2026-12-19)**
+
+`confirmed` — Source and a staged Linux CPython 3.12 build read
+[interval panels](../wepp_interchange/tests/fixtures/hourly-reporting/README.md#interval-panels)
+through both daily reporting APIs. Embedded hill identity must agree
+with the canonical filename. The reader validates the panel and reuses
+the HBP 2.2 day decoder. AgFields composition refuses both interval
+profiles. The checked-in release package remains at the prior reader.
+
 **HBP 2.2 reporting and Forest Parquet (2026-12-18)**
 
 `confirmed` - The Linux py312 build of `wepp_interchange` accepts 2.2 only with

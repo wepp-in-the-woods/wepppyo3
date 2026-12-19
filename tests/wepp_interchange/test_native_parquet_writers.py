@@ -316,7 +316,8 @@ def test_watershed_ebe_native_outlet_inference_and_peak_audit(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize("family", ["auto", "hbp"])
-def test_interval_hbp_keeps_the_daily_pass_schema(tmp_path: Path, family: str) -> None:
+@pytest.mark.parametrize("fixture", ["interval.hbp", "panel.hbp"])
+def test_interval_hbp_keeps_the_daily_pass_schema(tmp_path: Path, family: str, fixture: str) -> None:
     from wepppyo3.wepp_interchange import hillslope_pass_to_columns
 
     fixtures = Path(__file__).parents[2] / "wepp_interchange/tests/fixtures/hourly-reporting"
@@ -326,7 +327,7 @@ def test_interval_hbp_keeps_the_daily_pass_schema(tmp_path: Path, family: str) -
     hillslope_pass_files_to_parquet([str(source)], str(output), 1, 0)
     legacy_schema = pq.read_schema(output)
 
-    source.write_bytes((fixtures / "interval.hbp").read_bytes())
+    source.write_bytes((fixtures / fixture).read_bytes())
     columns = hillslope_pass_to_columns(str(source), 1, 0, pass_family=family)
     summary = hillslope_pass_files_to_parquet(
         [str(source)], str(output), 1, 0, pass_family=family
@@ -351,14 +352,15 @@ def test_interval_hbp_keeps_the_daily_pass_schema(tmp_path: Path, family: str) -
     assert columns["tdep"][58:60] == [0.012751896, 2068.0988381360003]
 
 
-def test_interval_header_is_a_routing_gate(tmp_path: Path) -> None:
+@pytest.mark.parametrize("fixture", ["interval.hbp", "panel.hbp", "panel-dry.hbp"])
+def test_interval_header_is_a_routing_gate(tmp_path: Path, fixture: str) -> None:
     from wepppyo3.wepp_interchange import (
         ag_fields_hbp_header, combine_weighted_hillslope_pass_files,
     )
 
     fixtures = Path(__file__).parents[2] / "wepp_interchange/tests/fixtures/hourly-reporting"
     source, output = tmp_path / "H1.hbp", tmp_path / "H2.hbp"
-    source.write_bytes((fixtures / "interval.hbp").read_bytes())
+    source.write_bytes((fixtures / fixture).read_bytes())
     message = "AgFields weighted routing requires daily or source-component HBP inputs"
     with pytest.raises(ValueError, match=message):
         ag_fields_hbp_header(str(source))
@@ -371,3 +373,25 @@ def test_interval_header_is_a_routing_gate(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         hillslope_pass_files_to_parquet([str(source)], str(output), 1, 2)
     assert not output.exists()
+
+
+@pytest.mark.parametrize("family", ["auto", "hbp"])
+def test_panel_identity_failure_keeps_previous_parquet(tmp_path: Path, family: str) -> None:
+    from wepppyo3.wepp_interchange import hillslope_pass_to_columns
+
+    fixtures = Path(__file__).parents[2] / "wepp_interchange/tests/fixtures/hourly-reporting"
+    source, renamed = tmp_path / "H1.hbp", tmp_path / "H11.hbp"
+    output = tmp_path / "H.pass.parquet"
+    source.write_bytes((fixtures / "panel-dry.hbp").read_bytes())
+    renamed.write_bytes((fixtures / "panel.hbp").read_bytes())
+    rows = hillslope_pass_to_columns(str(source), 1, 2, pass_family=family)
+    assert len(rows["year"]) == 365 and "EVENT" not in rows["event"]
+    with pytest.raises(ValueError, match="identity"):
+        hillslope_pass_to_columns(str(renamed), 1, 2, pass_family=family)
+    output.write_bytes(b"previous")
+    with pytest.raises(ValueError, match="identity"):
+        hillslope_pass_files_to_parquet(
+            [str(source), str(renamed)], str(output), 1, 2, pass_family=family
+        )
+    assert output.read_bytes() == b"previous"
+    assert set(tmp_path.iterdir()) == {source, renamed, output}

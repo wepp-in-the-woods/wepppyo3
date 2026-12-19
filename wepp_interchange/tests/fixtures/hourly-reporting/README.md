@@ -40,3 +40,22 @@ cp "$base/wepp_interchange/__init__.py" "$dest/"
 cp target/release/libwepp_interchange_rust.so "$dest/wepp_interchange_rust.so"
 PYTHONPATH="$stage" "$PYO3_PYTHON" -B -m pytest -q tests/wepp_interchange/test_native_parquet_writers.py
 ```
+
+## Interval panels
+
+`confirmed` — The HBP 2.3 controls come from the
+[Forest fixture generator](https://github.com/wepp-in-the-woods/wepp-forest-rs/blob/3b208ff/docs/work-packages/20261219_hbp23/fixtures.py).
+It copies the compressed blocks unchanged and adds the two example
+constituents once per hillslope. The producer is
+`wepp-forest-rs/interval-pollutants-v1`. Every day uses payload minor 2.
+Copy a fixture to `H1.hbp` before reading it.
+
+| File | History | SHA-256 |
+| --- | --- | --- |
+| `panel.hbp` | Same as `interval.hbp`, including the midnight storm and groundwater | `2baa43917b3f36e8d1e5b9d4a80fd1210c54b5b926af938e23d1719bc1617bef` |
+| `panel-dry.hbp` | Grand Lake with precipitation removed, no surface EVENT | `d8dc0efee8421502e888fd93d5a98c1e3d1544862de1b877a6b7990450f893fd` |
+
+Run the staged test command above on all of `tests/wepp_interchange`.
+The source tests exercise corrupt metadata and payloads with corrected
+checksums. The daily tables keep the existing fields and units. Neither
+AgFields entry point can preserve the panel or the 600 s arrivals.

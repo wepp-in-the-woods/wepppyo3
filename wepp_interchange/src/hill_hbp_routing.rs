@@ -13,7 +13,8 @@ pub(super) struct RoutingMetadata {
     pub climate_token: String,
     pub area: f64,
     pub particles: Vec<f64>,
-    pub phosphorus: [f64; 4],
+    pub phosphorus: Option<[f64; 4]>,
+    pub hillslope_id: u32,
     pub compatibility: Vec<u8>,
     pub calendar: String,
     pub registry: Vec<u8>,
@@ -34,8 +35,8 @@ impl RoutingShard {
         let data = fs::read(path).map_err(|e| InterchangeError::io(path, e))?;
         let layout = parse_layout(&data, path)?;
         // A dry interval shard has no EVENT to trigger the hourly guard
-        // in decode. The weighted writer cannot preserve the 2.2 layout.
-        if layout.schema_minor == INTERVAL_MINOR {
+        // in decode. The weighted writer cannot preserve intervals or a pollutant panel.
+        if layout.schema_minor >= INTERVAL_MINOR {
             return Err(parse_error(path, WEIGHTED_INPUT_ERROR));
         }
         if !layout.metadata.area.is_finite() || layout.metadata.area <= 0.0 {
@@ -80,7 +81,9 @@ impl RoutingShard {
                 .as_slice()
                 .try_into()
                 .map_err(|_| parse_error(path, "AgFields requires five particle classes"))?,
-            phosphorus_values: m.phosphorus,
+            phosphorus_values: m
+                .phosphorus
+                .ok_or_else(|| parse_error(path, WEIGHTED_INPUT_ERROR))?,
         };
         let mut columns = PassColumns::new();
         let mut profile = None;

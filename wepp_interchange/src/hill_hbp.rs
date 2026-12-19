@@ -22,7 +22,9 @@ const SUPPORTED_MAJOR_V1: u16 = 1;
 const SUPPORTED_MINOR_V1: u16 = 1;
 const SUPPORTED_MAJOR_V2: u16 = 2;
 const INTERVAL_MINOR: u16 = 2;
-const SUPPORTED_MINOR_V2: u16 = INTERVAL_MINOR;
+const POLLUTANT_MINOR: u16 = 3;
+const POLLUTANT_PRODUCER: &str = "wepp-forest-rs/interval-pollutants-v1";
+const SUPPORTED_MINOR_V2: u16 = POLLUTANT_MINOR;
 const INTERVAL_PRODUCER: &str = "wepp-forest-rs/interval-v1";
 const SCALE_I64: f64 = 1e-9;
 const DIM_SCALAR: u8 = 0;
@@ -375,6 +377,31 @@ fn u64_to_usize(path: &Path, value: u64, field_name: &str) -> Result<usize, Inte
         .map_err(|_| parse_error(path, format!("{field_name} exceeds platform limits")))
 }
 
+// Reporting consumes no chemistry. Validate in place and retain only the last
+// ID, so a count from the file never determines the size of an allocation.
+fn read_panel(cursor: &mut Cursor<'_>) -> Result<(), &'static str> {
+    let count = cursor.u32()? as usize;
+    if count == 0 || count > (cursor.data.len() - cursor.pos) / (2 * 4 + 4 * 8) {
+        return Err("empty or truncated pollutant panel");
+    }
+    let mut previous = String::new();
+    for _ in 0..count {
+        let id = cursor.string()?;
+        let name = cursor.string()?;
+        if id.trim().is_empty() || name.trim().is_empty() || id <= previous {
+            return Err("expected nonblank pollutant names and strictly increasing IDs");
+        }
+        previous = id;
+        for _ in 0..4 {
+            let value = cursor.f64()?;
+            if value < 0. {
+                return Err("invalid pollutant coefficient");
+            }
+        }
+    }
+    Ok(())
+}
+
 fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
     let mut cursor = Cursor::new(data, 0);
 
@@ -434,6 +461,18 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
         return Err(parse_error(path, "header crc mismatch"));
     }
 
+    if producer == "wepp-forest-rs/pollutants-v1" {
+        return Err(parse_error(
+            path,
+            "obsolete pollutant prototype, regenerate from the hillslope deck",
+        ));
+    }
+    if (schema_minor == POLLUTANT_MINOR) != (producer == POLLUTANT_PRODUCER) {
+        return Err(parse_error(
+            path,
+            "HBP 2.3 and pollutant interval producer must occur together",
+        ));
+    }
     if (schema_minor == INTERVAL_MINOR) != (producer == INTERVAL_PRODUCER) {
         return Err(parse_error(
             path,
@@ -442,12 +481,12 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
     }
 
     let identity_offset = cursor.pos;
-    let _hillslope_id = cursor.u32().map_err(|msg| parse_error(path, msg))?;
+    let hillslope_id = cursor.u32().map_err(|msg| parse_error(path, msg))?;
     let nyear = cursor.u32().map_err(|msg| parse_error(path, msg))?;
     let begin_year = cursor.i32().map_err(|msg| parse_error(path, msg))?;
     let npart = cursor.u16().map_err(|msg| parse_error(path, msg))? as usize;
-    if schema_minor == INTERVAL_MINOR && npart != CLASSES {
-        return Err(parse_error(path, "HBP 2.2 requires five classes"));
+    if schema_minor >= INTERVAL_MINOR && npart != CLASSES {
+        return Err(parse_error(path, "interval HBP requires five classes"));
     }
     let nofe = cursor.u16().map_err(|msg| parse_error(path, msg))? as u32;
     let max_layers = cursor.u16().map_err(|msg| parse_error(path, msg))? as u32;
@@ -467,10 +506,19 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
     if particle_count != npart {
         return Err(parse_error(path, "event sediment count mismatch"));
     }
-    let _srp = cursor.f64().map_err(|msg| parse_error(path, msg))?;
-    let _slfp = cursor.f64().map_err(|msg| parse_error(path, msg))?;
-    let _bfp = cursor.f64().map_err(|msg| parse_error(path, msg))?;
-    let _scp = cursor.f64().map_err(|msg| parse_error(path, msg))?;
+    let phosphorus = if schema_minor == POLLUTANT_MINOR {
+        if !gregorian_calendar {
+            return Err(parse_error(path, "HBP 2.3 requires wepp-gregorian-v1"));
+        }
+        read_panel(&mut cursor).map_err(|msg| parse_error(path, msg))?;
+        None
+    } else {
+        let mut values = [0.; 4];
+        for value in &mut values {
+            *value = cursor.f64().map_err(|msg| parse_error(path, msg))?;
+        }
+        Some(values)
+    };
 
     let metadata = routing::RoutingMetadata {
         producer_offset,
@@ -481,7 +529,8 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
         climate_token,
         area: scaled_i64(area),
         particles,
-        phosphorus: [_srp, _slfp, _bfp, _scp],
+        phosphorus,
+        hillslope_id,
         compatibility: _compatibility_id.to_vec(),
         calendar: calendar_policy_id,
         registry: _state_registry_id.to_vec(),
@@ -1245,7 +1294,11 @@ fn parse_payload_into(
         return Err(parse_error(path, "payload and directory key mismatch"));
     }
 
-    if payload_schema_minor != layout.schema_minor {
+    let expected_minor = match layout.schema_minor {
+        POLLUTANT_MINOR => INTERVAL_MINOR,
+        minor => minor,
+    };
+    if payload_schema_minor != expected_minor {
         return Err(parse_error(path, "unsupported payload minor"));
     }
 
@@ -1530,6 +1583,15 @@ pub fn hillslope_hbp_to_columns(
         .map_err(|err| InterchangeError::io(path, err))?;
 
     let layout = parse_layout(&data, path)?;
+    if layout.schema_minor == POLLUTANT_MINOR {
+        let expected = format!("H{}.hbp", layout.metadata.hillslope_id);
+        if layout.metadata.hillslope_id == 0 || path.file_name() != Some(expected.as_ref()) {
+            return Err(parse_error(
+                path,
+                format!("HBP hillslope identity requires {expected}"),
+            ));
+        }
+    }
     let _ = (
         layout.directory_start,
         layout.directory_end,
@@ -2007,6 +2069,59 @@ mod tests {
 
     const INTERVAL_SHARD: &[u8] = include_bytes!("../tests/fixtures/hourly-reporting/interval.hbp");
 
+    const PANEL: &[u8] = include_bytes!("../tests/fixtures/hourly-reporting/panel.hbp");
+    const DRY_PANEL: &[u8] = include_bytes!("../tests/fixtures/hourly-reporting/panel-dry.hbp");
+
+    #[test]
+    fn invalid_panel_metadata_fails_even_without_surface_events() {
+        for source in [PANEL, DRY_PANEL] {
+            let path = std::path::Path::new("H1.hbp");
+            let offset = |s: &[u8]| source.windows(s.len()).position(|b| b == s).unwrap();
+            let id = offset(b"NO3_N");
+            let name = offset(b"Nitrate as N");
+            let coefficient = name + b"Nitrate as N".len();
+            let header = u32::from_le_bytes(source[13..17].try_into().unwrap()) as usize;
+            for (index, bytes, message) in [
+                (id - 8, &0u32.to_le_bytes()[..], "empty"),
+                (id - 8, &u32::MAX.to_le_bytes(), "truncated"),
+                (id - 4, &u32::MAX.to_le_bytes(), "truncated"),
+                (id, b"     ", "nonblank"),
+                (id, b"ZZZZZ", "increasing"),
+                (name, &[0xff], "utf8"),
+                (coefficient, &f64::NAN.to_le_bytes(), "non-finite"),
+                (coefficient, &(-1f64).to_le_bytes(), "coefficient"),
+                (offset(b"wepp-gregorian-v1"), b"X", "gregorian"),
+                (offset(b"interval-pollutants"), b"X", "producer"),
+                (10, &[2], "producer"),
+            ] {
+                let mut file = source.to_vec();
+                file[index..index + bytes.len()].copy_from_slice(bytes);
+                put_u32_at(&mut file, header - 4, 0);
+                let crc = crc32c(&file[..header]);
+                put_u32_at(&mut file, header - 4, crc);
+                let end = file.len() - 20;
+                put_u32_at(&mut file, end, 0);
+                let crc = crc32c(&file);
+                put_u32_at(&mut file, end, crc);
+                assert_parse_message(super::parse_layout(&file, path).err().unwrap(), message);
+            }
+        }
+    }
+
+    #[test]
+    fn duplicate_panel_ids_are_invalid() {
+        let mut panel = Vec::new();
+        put_u32(&mut panel, 2);
+        for name in ["first", "second"] {
+            put_string(&mut panel, "TP");
+            put_string(&mut panel, name);
+            panel.extend([0; 32]);
+        }
+        assert!(super::read_panel(&mut super::Cursor::new(&panel, 0))
+            .unwrap_err()
+            .contains("increasing"));
+    }
+
     #[test]
     fn interval_producer_and_minor_are_paired_even_without_events() {
         for (minor, producer) in [
@@ -2020,14 +2135,7 @@ mod tests {
             let err = hillslope_hbp_to_columns(&path, None, &VersionInfo::new(1, 0))
                 .err()
                 .unwrap();
-            assert_parse_message(
-                err,
-                if minor == 3 {
-                    "unsupported schema minor"
-                } else {
-                    "interval producer"
-                },
-            );
+            assert_parse_message(err, "interval producer");
         }
     }
 
@@ -2071,39 +2179,41 @@ mod tests {
 
     // Exercise the payload reader on a single decompressed day. Recompute
     // its CRC so that invalid fields reach the relevant semantic guard.
-    fn reject_day(day: usize, change: impl FnOnce(&mut Vec<u8>), expected: &str) {
-        let path = std::path::Path::new("H1.hbp");
-        let mut layout = super::parse_layout(INTERVAL_SHARD, path).unwrap();
-        let mut entry = layout.entries[day - 1];
-        let EntryPayload::SchemaV2 {
-            raw_payload_offset: offset,
-            ref mut raw_payload_length,
-            ref mut raw_payload_crc32c,
-            ..
-        } = entry.payload
-        else {
-            unreachable!()
-        };
-        let mut payload =
-            layout.raw_payload_blocks[0][offset..offset + *raw_payload_length].to_vec();
-        change(&mut payload);
-        *raw_payload_length = payload.len();
-        *raw_payload_crc32c = crc32c(&payload);
-        let block = &mut layout.raw_payload_blocks[0];
-        block.truncate(offset);
-        block.extend(payload);
-        let err = super::parse_payload_into(
-            INTERVAL_SHARD,
-            &entry,
-            &layout,
-            path,
-            None,
-            &mut super::PassColumns::new(),
-            1,
-            &mut None,
-        )
-        .unwrap_err();
-        assert_parse_message(err, expected);
+    fn reject_day(day: usize, change: impl Fn(&mut Vec<u8>), expected: &str) {
+        for source in [INTERVAL_SHARD, PANEL] {
+            let path = std::path::Path::new("H1.hbp");
+            let mut layout = super::parse_layout(source, path).unwrap();
+            let mut entry = layout.entries[day - 1];
+            let EntryPayload::SchemaV2 {
+                raw_payload_offset: offset,
+                ref mut raw_payload_length,
+                ref mut raw_payload_crc32c,
+                ..
+            } = entry.payload
+            else {
+                unreachable!()
+            };
+            let mut payload =
+                layout.raw_payload_blocks[0][offset..offset + *raw_payload_length].to_vec();
+            change(&mut payload);
+            *raw_payload_length = payload.len();
+            *raw_payload_crc32c = crc32c(&payload);
+            let block = &mut layout.raw_payload_blocks[0];
+            block.truncate(offset);
+            block.extend(payload);
+            let err = super::parse_payload_into(
+                source,
+                &entry,
+                &layout,
+                path,
+                None,
+                &mut super::PassColumns::new(),
+                1,
+                &mut None,
+            )
+            .unwrap_err();
+            assert_parse_message(err, expected);
+        }
     }
 
     // EVENT header, twelve daily scalars and two counted five-class vectors.

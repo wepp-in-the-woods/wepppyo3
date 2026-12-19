@@ -181,12 +181,12 @@ Gregorian HBP exports validate the payload of each storage slot and omit synthet
 
 **HBP 2.3 reporting (2026-12-19)**
 
-`confirmed` — Source and a staged Linux CPython 3.12 build read
+`confirmed` — Source and the packaged Linux CPython 3.12 build read
 [interval panels](../wepp_interchange/tests/fixtures/hourly-reporting/README.md#interval-panels)
 through both daily reporting APIs. Embedded hill identity must agree
 with the canonical filename. The reader validates the panel and reuses
 the HBP 2.2 day decoder. AgFields composition refuses both interval
-profiles. The checked-in release package remains at the prior reader.
+profiles. See the [release evidence](release-provenance.md#hbp-23-interval-panels-2026-12-19).
 
 **HBP 2.2 reporting and Forest Parquet (2026-12-18)**
 

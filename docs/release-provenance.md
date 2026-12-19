@@ -1152,3 +1152,25 @@ cover the [build lock](work-packages/20261218-forest-native-compatibility-001/ar
 host and worker image tests, and deliberate AgFields routing rejection.
 WEPPpy startup still requires the previous hash. Pair the vendored revision
 and startup pin before deployment qualification.
+
+## HBP 2.3 interval panels, 2026-12-19
+
+`confirmed` - The Linux x86-64 CPython 3.12 interchange library was built from
+`316487c1fb0971e1bd8649450cd581a84c3c188c` with Rust 1.92.0 and CPython 3.12.3.
+The staged library, a clean rebuild and the packaged file share SHA-256
+`e0f31c94583ab0cbae81f3c3f13e004b8834843716c92310f8fd4a93afc18cc0`.
+No other binary changed. Use the [December 18 lock](work-packages/20261218-forest-native-compatibility-001/artifacts/build.lock)
+as Cargo.lock in a clean source tree with the sibling peridot checkout.
+
+```sh
+PYO3_PYTHON=/workdir/wepppy/.venv/bin/python cargo build --release --locked --offline -p wepp_interchange_rust
+cargo test --locked --offline -p wepp_interchange_rust
+PYTHONPATH="$PWD/release/linux/py312:/workdir/wepppy" /workdir/wepppy/.venv/bin/python -B -m pytest -q tests/wepp_interchange
+```
+
+All 132 library, 20 integration and 200 packaged Python tests passed.
+The paired WEPP Forest Rust qualification compared 10,590 historical rows,
+365 dry control rows and 8,034 panel rows across both public readers and
+WEPPpy. The [interval fixtures](../wepp_interchange/tests/fixtures/hourly-reporting/README.md#interval-panels)
+cover the unchanged daily reporting schema. Weighted AgFields composition
+rejects both interval versions. Regenerate prototype files before use.

@@ -1,6 +1,6 @@
 # Forest soil values
 
-Development API 1 for WEPPpy. No shared object has been published.
+API 1 for WEPPpy ships in the Linux Python 3.12 package.
 Build and check locally with Python 3.12 available.
 
 ~~~sh
@@ -9,7 +9,7 @@ cargo clippy -p forest_soils --all-targets -- -D warnings
 cargo build -p forest_soils --release --features extension-module
 ~~~
 
-Expose target/release/libforest_soils.so as wepppyo3/forest_soils.so in a
+For development, expose target/release/libforest_soils.so as wepppyo3/forest_soils.so in a
 private test copy of the Python package. Import wepppyo3.forest_soils and
 verify API_VERSION equals 1. Both functions take and return JSON strings
 containing ordered lists of [key, value] pairs. Use unique, nonempty string

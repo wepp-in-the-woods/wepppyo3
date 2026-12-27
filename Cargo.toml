@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "cli_revision",
+    "forest_soils",
     "geneva_core",
     "roads_flowpath",
     "raster",

@@ -30,6 +30,7 @@ Workspace members are listed in root `Cargo.toml`.
 
 Primary PyO3 modules:
 
+- `forest_soils` -> `wepppyo3.forest_soils` (development)
 - `cli_revision` -> `wepppyo3.climate`
 - `raster_characteristics` -> `wepppyo3.raster_characteristics`
 - `roads_flowpath` -> `wepppyo3.roads_flowpath`

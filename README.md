@@ -67,6 +67,7 @@ belongs in Peridot. WBT/delineation tools belong in `weppcloud-wbt`.
 | --- | --- | --- |
 | `wepppyo3.climate` | Production-critical | CLIGEN parsing/scaling, geospatial interpolation, hyetograph and static-R helpers. |
 | `wepppyo3.raster_characteristics` | Production-critical | Raster key/mode/median/pair-count scans used by landuse, soils, disturbed, RAP, Omni, and related flows. |
+| [`wepppyo3.forest_soils`](forest_soils/README.md) | Development | Ordered SSURGO derivation and V7778 base profile inspection for Forest-RS. |
 | `wepppyo3.wepp_interchange` | Production-critical | WEPP text outputs to Parquet, hillslope output parsers, pass combining, catalog scan, and slope segmentation. |
 | `wepppyo3.watershed_abstraction` | Production-critical helper | MOFE map assignment helper; not a Peridot replacement. |
 | `wepppyo3.swat_interchange` | Production-used | SWAT+ output directory/file conversion to Parquet. |

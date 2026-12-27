@@ -64,6 +64,31 @@ services after the atomic refresh.
 Except for a targeted refresh recorded below, this package process does not
 rebuild or replace shared objects implicitly.
 
+## Forest soil extension for Linux Python 3.12 (2026-12-27 UTC)
+
+[API 1](../forest_soils/README.md) ships as a direct PyO3 extension at
+`release/linux/py312/wepppyo3/forest_soils.so`. Source revision
+`3ca7c7756cd0cb546d2197279e60c526b2ab19a9`, x86-64 Linux, Python 3.12.3,
+rustc and Cargo 1.92.0, PyO3 0.22.6 with abi3-py312. SHA-256 of the new file
+is `1ddb374e5a5bb3aa960c9a3d8087e8e8f8d73bb7930ce88f18f51a9b60481c74`.
+All other release files retain their previous bytes.
+
+```sh
+export PYO3_PYTHON=/usr/bin/python3.12 PYTHON_SYS_EXECUTABLE=/usr/bin/python3.12
+cargo test --offline -p forest_soils
+cargo clippy --offline -p forest_soils --all-targets -- -D warnings
+cargo build --offline --release -p forest_soils --features extension-module
+dst=release/linux/py312/wepppyo3/forest_soils.so
+stage=$(mktemp "$dst.XXXXXX")
+install -m 755 target/release/libforest_soils.so "$stage" && mv -T "$stage" "$dst"
+sha256sum "$dst"
+PYTHONPATH="$PWD/release/linux/py312" python3.12 -m pytest -q tests/forest_soils
+```
+
+Four Rust tests and two release import tests passed. Strict Clippy passed.
+The WEPPpy consumer still needs a separate Forest-RS resolver for specialization.
+The artifact alone does not enable the preset or change production defaults.
+
 ## Latest Refresh Evidence (py312)
 
 ### Roads WBT flow direction, 2026-10-26

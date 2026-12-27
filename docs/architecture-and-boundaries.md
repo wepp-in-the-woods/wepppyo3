@@ -117,3 +117,10 @@ Documentation must distinguish:
 
 Avoid silent fallback language. If a wrapper falls back, the docs should say when
 and why, and the code should log the selected path.
+
+## Forest soil preparation
+
+The [forest_soils kernel](../forest_soils/README.md) consumes cached survey
+values and generated soil text. WEPPpy owns queries, Rosetta, materialization,
+treatment selection and publication. Forest-RS resolves the per-OFE
+specialization and exports V7778. The kernel never applies a treatment.

@@ -1,5 +1,6 @@
 from .wepp_interchange_rust import ag_fields_hbp_header
 from .wepp_interchange_rust import hbp_physical_day_calendar
+from .wepp_interchange_rust import read_recharge_hbp, read_recharge_hbp_bytes, recharge_capabilities
 from .wepp_interchange_rust import roads_pass_geometry, roads_wat_geometry, roads_water_to_parquet
 from .wepp_interchange_rust import soil_anisotropy_values
 from .wepp_interchange_rust import palouse_surface_conductivity
@@ -42,6 +43,9 @@ from .wepp_interchange_rust import segment_single_ofe_slope_at_breakpoints
 
 __all__ = [
     "hbp_physical_day_calendar",
+    "read_recharge_hbp",
+    "read_recharge_hbp_bytes",
+    "recharge_capabilities",
     "roads_pass_geometry",
     "roads_wat_geometry",
     "roads_water_to_parquet",

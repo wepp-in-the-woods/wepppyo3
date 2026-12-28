@@ -64,6 +64,43 @@ services after the atomic refresh.
 Except for a targeted refresh recorded below, this package process does not
 rebuild or replace shared objects implicitly.
 
+## HBP 3.0 recharge reader for Linux Python 3.12 (2026-12-28 UTC)
+
+`confirmed` - Targeted refresh of `wepp_interchange` from
+`7c8887756ff81ffc80f408b4d86dd9e94c8b2898` on x86-64 Linux. CPython
+3.12.3, PyO3 0.22.6, Rust and Cargo 1.92.0. Use the
+[build lock](recharge-interchange-build.lock) as Cargo.lock with the
+sibling Peridot checkout at `27f4e198a7536b4383c4735909c1ca7fba3560b7`.
+The host supplied GDAL 3.10.1 and PROJ 9.4.1. The package exports
+`read_recharge_hbp`, `read_recharge_hbp_bytes` and `recharge_capabilities`.
+Only the interchange module and its Python exports changed in the release.
+
+```sh
+export PYO3_PYTHON=/usr/bin/python3.12 PYTHON_SYS_EXECUTABLE=/usr/bin/python3.12
+cargo build --locked --offline --release -p wepp_interchange_rust
+cargo test --locked --offline -p wepp_interchange_rust
+dst=release/linux/py312/wepppyo3/wepp_interchange/wepp_interchange_rust.so
+stage=$(mktemp "$dst.XXXXXX")
+install -m 755 target/release/libwepp_interchange_rust.so "$stage" && mv -T "$stage" "$dst"
+sha256sum "$dst"
+PYTHONPATH="$PWD/release/linux/py312" python3.12 -B -m pytest -q tests/wepp_interchange
+```
+
+The module SHA-256 is
+`1b29710a35a14aee9fd415b2d12c9199f9b6815ac0ad82b48832b04d4be7ae63`.
+The previous module was
+`e0f31c94583ab0cbae81f3c3f13e004b8834843716c92310f8fd4a93afc18cc0`.
+Install the binary by atomic rename before updating the package exports.
+Retain both prior files together for rollback.
+
+All 152 Rust tests and 200 Python interchange tests passed. The packaged
+module passed the Forest-RS `5caff6c2` GW3 harness against all 48 GW2
+pass files and six network scenarios with WEPPpy `3273a3095`. Path and
+byte reads also passed the fixture matrix in the WEPPpy host environment
+and the Forest development containers for WEPPcloud, the RQ engine and
+an RQ worker. The positive writer and router declarations in the harness
+remain synthetic. This release advertises reader support only.
+
 ## Forest soil extension for Linux Python 3.12 (2026-12-27 UTC)
 
 [API 1](../forest_soils/README.md) ships as a direct PyO3 extension at

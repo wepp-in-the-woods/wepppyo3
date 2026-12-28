@@ -182,8 +182,8 @@ Gregorian HBP exports validate the payload of each storage slot and omit synthet
 
 **HBP 3.0 reader qualification (2026-12-28)**
 
-`confirmed` - The isolated CPython 3.12 build of
-`wepppyo3.wepp_interchange.wepp_interchange_rust` exposes
+`confirmed` - The [packaged CPython 3.12 build](release-provenance.md#hbp-30-recharge-reader-for-linux-python-312-2026-12-28-utc)
+of `wepppyo3.wepp_interchange` exposes
 `read_recharge_hbp(path, hillslope_id)`,
 `read_recharge_hbp_bytes(data, hillslope_id)` and
 `recharge_capabilities()`. Both readers enforce Forest-RS GW2
@@ -198,8 +198,7 @@ padding are rejected. The reader validates one compressed year at a time.
 The Forest-RS GW3 harness compared all 48 files with the installed test
 module. Legacy reporting rejects 3.0. The released library at `8e83eea`
 misread the tagged 1.1 hourly fixture as a source layout. The update reads
-its paired arrays before the withdrawal fields. No release artifact was
-replaced. This change does not enable writer or watershed support.
+its paired arrays before the withdrawal fields. This change does not enable writer or watershed support.
 
 **HBP 2.3 reporting (2026-12-19)**
 

@@ -180,6 +180,27 @@ The WEPP interchange bulk writers pack consecutive sources at large counts and r
 
 Gregorian HBP exports validate the payload of each storage slot and omit synthetic day 366 from common years. The calendar identifier returned by `hbp_physical_day_calendar()` lets model hosts verify support before running. Legacy policy exports retain their original representation. The reporting reader retains schema 1, daily 2.0 and both 2.1 profiles. It validates either the historical Forest source flag and 27 operands or the two counted 24-hour arrays (water in cubic meters and sediment in kilograms). Hourly producer IDs include `wepp-forest/hourly-v1`, `wepp-forest-rs/hourly-v1` and `openwepp-hillslope-cli`. Older `wepp-forest-rs` files use the exact EVENT length for their fixed state registry. Mixed layouts within one shard are rejected. Pass tables retain the daily fields as written. New hourly files carry equivalent duration and a positive deposition magnitude. Forest source records carry storm duration and signed deposition. Use the absolute value of `tdep` when comparing deposition across profiles and historical producers. The reported table has no per-hour columns.
 
+**HBP 3.0 reader qualification (2026-12-28)**
+
+`confirmed` - The isolated CPython 3.12 build of
+`wepppyo3.wepp_interchange.wepp_interchange_rust` exposes
+`read_recharge_hbp(path, hillslope_id)`,
+`read_recharge_hbp_bytes(data, hillslope_id)` and
+`recharge_capabilities()`. Both readers enforce Forest-RS GW2
+(`6dcb3050`, `docs/work-packages/20261228_groundwater/gw2/manifest.json`).
+They return daily column lists with native integer IDs, ISO dates, kind,
+surface, lateral, tile and bottom drainage in cubic meters, plus sediment
+and five class masses in kg. The caller converts dates to Arrow Date32.
+The embedded identity must match the expected hill. Path reads also
+require `H<ID>.hbp`. State 300, historical withdrawals, panels and invalid
+padding are rejected. The reader validates one compressed year at a time.
+
+The Forest-RS GW3 harness compared all 48 files with the installed test
+module. Legacy reporting rejects 3.0. The released library at `8e83eea`
+misread the tagged 1.1 hourly fixture as a source layout. The update reads
+its paired arrays before the withdrawal fields. No release artifact was
+replaced. This change does not enable writer or watershed support.
+
 **HBP 2.3 reporting (2026-12-19)**
 
 `confirmed` — Source and the packaged Linux CPython 3.12 build read

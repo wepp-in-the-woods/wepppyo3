@@ -16,6 +16,9 @@ use crate::schema::VersionInfo;
 #[path = "hill_hbp_routing.rs"]
 pub(crate) mod routing;
 
+#[path = "hill_recharge.rs"]
+pub(crate) mod recharge;
+
 const MAGIC: &[u8; 8] = b"WFPHBP01";
 const FOOTER_MAGIC: &[u8; 8] = b"ENDHBP01";
 const SUPPORTED_MAJOR_V1: u16 = 1;
@@ -306,7 +309,7 @@ fn validate_year_table(
         return Err(parse_error(path, "year table count mismatch"));
     }
 
-    if schema_major == SUPPORTED_MAJOR_V2 && simulation_mode != 1 {
+    if matches!(schema_major, SUPPORTED_MAJOR_V2 | 3) && simulation_mode != 1 {
         return Err(parse_error(path, "schema 2.0 requires simulation_mode = 1"));
     }
 
@@ -333,7 +336,7 @@ fn validate_year_table(
                 "year table days_in_year must match julian-day range",
             ));
         }
-        if schema_major == SUPPORTED_MAJOR_V2 {
+        if matches!(schema_major, SUPPORTED_MAJOR_V2 | 3) {
             if year.days_in_year != 366 {
                 return Err(parse_error(
                     path,
@@ -403,6 +406,9 @@ fn read_panel(cursor: &mut Cursor<'_>) -> Result<(), &'static str> {
 }
 
 fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
+    parse_profile(data, path, false)
+}
+fn parse_profile(data: &[u8], path: &Path, recharge: bool) -> Result<Layout, InterchangeError> {
     let mut cursor = Cursor::new(data, 0);
 
     let magic = cursor.raw(8).map_err(|msg| parse_error(path, msg))?;
@@ -412,7 +418,14 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
 
     let schema_major = cursor.u16().map_err(|msg| parse_error(path, msg))?;
     let schema_minor = cursor.u16().map_err(|msg| parse_error(path, msg))?;
+    if recharge && (schema_major, schema_minor) != (3, 0) {
+        return Err(parse_error(
+            path,
+            format!("expected HBP 3.0, got {schema_major}.{schema_minor}. Regenerate every hill"),
+        ));
+    }
     match schema_major {
+        3 if recharge => {}
         SUPPORTED_MAJOR_V1 => {
             if schema_minor > SUPPORTED_MINOR_V1 {
                 return Err(parse_error(path, "unsupported schema minor"));
@@ -461,6 +474,14 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
         return Err(parse_error(path, "header crc mismatch"));
     }
 
+    if (producer == recharge::PRODUCER) != recharge
+        || (recharge
+            && (_state_registry_id != recharge::REGISTRY_HASH
+                || _compatibility_id != recharge::SCHEMA_HASH
+                || _unit_policy_id != recharge::ENCODING))
+    {
+        return Err(parse_error(path,format!("HBP {schema_major}.{schema_minor} incompatible recharge profile {producer} or digests")));
+    }
     if producer == "wepp-forest-rs/pollutants-v1" {
         return Err(parse_error(
             path,
@@ -495,6 +516,18 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
     let _event_enum_version = cursor.u16().map_err(|msg| parse_error(path, msg))?;
     let simulation_mode = cursor.u8().map_err(|msg| parse_error(path, msg))?;
 
+    if recharge
+        && (!gregorian_calendar
+            || hillslope_id == 0
+            || nyear == 0
+            || npart != 5
+            || nofe == 0
+            || max_layers != 10
+            || _event_enum_version != 1
+            || simulation_mode != 1)
+    {
+        return Err(parse_error(path, "invalid HBP 3.0 dimensions or calendar"));
+    }
     let climate_offset = cursor.pos;
     let climate_token = cursor.string().map_err(|msg| parse_error(path, msg))?;
     let area = cursor.i64().map_err(|msg| parse_error(path, msg))?;
@@ -520,6 +553,13 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
         Some(values)
     };
 
+    if recharge
+        && (area <= 0
+            || particles.iter().any(|&x| x <= 0.)
+            || phosphorus.unwrap().iter().any(|x| x.to_bits() != 0))
+    {
+        return Err(parse_error(path, "invalid HBP 3.0 metadata"));
+    }
     let metadata = routing::RoutingMetadata {
         producer_offset,
         created_offset,
@@ -536,7 +576,7 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
         registry: _state_registry_id.to_vec(),
     };
     let year_count = cursor.u32().map_err(|msg| parse_error(path, msg))?;
-    let mut years = Vec::with_capacity(year_count as usize);
+    let mut years = Vec::with_capacity((year_count as usize).min(data.len() / 15));
     for _ in 0..year_count {
         let entry = YearEntry {
             sim_year_index: cursor.u32().map_err(|msg| parse_error(path, msg))?,
@@ -552,55 +592,76 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
     let expected_record_count =
         validate_year_table(path, &years, nyear, schema_major, simulation_mode)?;
 
-    let registry_count = cursor.u32().map_err(|msg| parse_error(path, msg))?;
-    let mut registry_state_ids = Vec::with_capacity(registry_count as usize);
-    let mut registry_seen: HashSet<u16> = HashSet::new();
-
-    for _ in 0..registry_count {
-        let state_id = cursor.u16().map_err(|msg| parse_error(path, msg))?;
-        let required_flag = cursor.u8().map_err(|msg| parse_error(path, msg))?;
-        let representation_class = cursor.u8().map_err(|msg| parse_error(path, msg))?;
-        let unit_class = cursor.u16().map_err(|msg| parse_error(path, msg))?;
-        let rank = cursor.u8().map_err(|msg| parse_error(path, msg))?;
-        let dims_kind = cursor.u8().map_err(|msg| parse_error(path, msg))?;
-        let _name = cursor.string().map_err(|msg| parse_error(path, msg))?;
-
-        if !registry_seen.insert(state_id) {
-            return Err(parse_error(path, "duplicate registry state id"));
+    if recharge {
+        if years.iter().enumerate().any(|(i, y)| {
+            !(1..=9999).contains(&y.calendar_year)
+                || begin_year.checked_add(i as i32) != Some(y.calendar_year)
+        }) {
+            return Err(parse_error(path, "invalid recharge history"));
         }
-        registry_state_ids.push(state_id);
+        if cursor
+            .raw(recharge::REGISTRY.len())
+            .map_err(|e| parse_error(path, e))?
+            != recharge::REGISTRY
+        {
+            return Err(parse_error(path, "expected HBP 3.0 registry"));
+        }
+    } else {
+        let registry_count = cursor.u32().map_err(|msg| parse_error(path, msg))?;
+        let mut registry_state_ids = Vec::with_capacity(registry_count as usize);
+        let mut registry_seen: HashSet<u16> = HashSet::new();
 
-        if let Some(expected) = expected_state_schema(state_id) {
-            if expected
-                != (
-                    required_flag,
-                    representation_class,
-                    unit_class,
-                    rank,
-                    dims_kind,
-                )
-            {
-                return Err(parse_error(
-                    path,
-                    "state registry block does not match PS-03 schema",
-                ));
+        for _ in 0..registry_count {
+            let state_id = cursor.u16().map_err(|msg| parse_error(path, msg))?;
+            let required_flag = cursor.u8().map_err(|msg| parse_error(path, msg))?;
+            let representation_class = cursor.u8().map_err(|msg| parse_error(path, msg))?;
+            let unit_class = cursor.u16().map_err(|msg| parse_error(path, msg))?;
+            let rank = cursor.u8().map_err(|msg| parse_error(path, msg))?;
+            let dims_kind = cursor.u8().map_err(|msg| parse_error(path, msg))?;
+            let _name = cursor.string().map_err(|msg| parse_error(path, msg))?;
+
+            if !registry_seen.insert(state_id) {
+                return Err(parse_error(path, "duplicate registry state id"));
+            }
+            registry_state_ids.push(state_id);
+
+            if let Some(expected) = expected_state_schema(state_id) {
+                if expected
+                    != (
+                        required_flag,
+                        representation_class,
+                        unit_class,
+                        rank,
+                        dims_kind,
+                    )
+                {
+                    return Err(parse_error(
+                        path,
+                        "state registry block does not match PS-03 schema",
+                    ));
+                }
             }
         }
-    }
 
-    let registry_set: HashSet<u16> = registry_state_ids.into_iter().collect();
-    if let Some(missing) = REQUIRED_STATE_IDS
-        .iter()
-        .find(|state_id| !registry_set.contains(state_id))
-    {
-        return Err(parse_error(
-            path,
-            format!("registry required state id missing: {missing}"),
-        ));
+        let registry_set: HashSet<u16> = registry_state_ids.into_iter().collect();
+        if let Some(missing) = REQUIRED_STATE_IDS
+            .iter()
+            .find(|state_id| !registry_set.contains(state_id))
+        {
+            return Err(parse_error(
+                path,
+                format!("registry required state id missing: {missing}"),
+            ));
+        }
     }
-
     let directory_start = cursor.pos;
     let record_count = cursor.u32().map_err(|msg| parse_error(path, msg))? as usize;
+    if record_count != expected_record_count as usize || record_count > data.len() / 27 {
+        return Err(parse_error(
+            path,
+            "directory record count must equal sum of year-table days",
+        ));
+    }
     let mut entries = Vec::with_capacity(record_count);
 
     for _ in 0..record_count {
@@ -626,7 +687,7 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
                     payload_crc32c,
                 }
             }
-            SUPPORTED_MAJOR_V2 => {
+            SUPPORTED_MAJOR_V2 | 3 => {
                 let payload_block_id = cursor.u32().map_err(|msg| parse_error(path, msg))? as usize;
                 let day_in_block_index = cursor.u16().map_err(|msg| parse_error(path, msg))?;
                 let raw_payload_offset =
@@ -755,7 +816,7 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
                 raw_payload_blocks: Vec::new(),
             })
         }
-        SUPPORTED_MAJOR_V2 => {
+        SUPPORTED_MAJOR_V2 | 3 => {
             let payload_block_table_start = cursor.pos;
             let payload_block_count = cursor.u32().map_err(|msg| parse_error(path, msg))? as usize;
             if payload_block_count != nyear as usize {
@@ -870,6 +931,7 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
                 return Err(parse_error(path, "file crc mismatch"));
             }
 
+            let mut next = payload_block_table_end;
             let mut raw_payload_blocks = Vec::with_capacity(payload_blocks.len());
             for block in &payload_blocks {
                 if block.payload_codec != PAYLOAD_CODEC_ZLIB {
@@ -882,6 +944,14 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
                 if stored_end > footer_start {
                     return Err(parse_error(path, "truncated payload"));
                 }
+                if recharge {
+                    if block.stored_block_offset != next {
+                        return Err(parse_error(path, "gap or overlap between recharge blocks"));
+                    }
+                    next = stored_end;
+                    // The recharge reader validates/decompresses one year at a time.
+                    continue;
+                }
                 let stored_block = &data[block.stored_block_offset..stored_end];
                 if crc32c(stored_block) != block.stored_block_crc32c {
                     return Err(parse_error(path, "payload block stored crc mismatch"));
@@ -893,6 +963,9 @@ fn parse_layout(data: &[u8], path: &Path) -> Result<Layout, InterchangeError> {
                 raw_payload_blocks.push(raw_block);
             }
 
+            if recharge && next != footer_start {
+                return Err(parse_error(path, "trailing recharge bytes"));
+            }
             let mut block_prev_day_index = vec![-1i32; payload_blocks.len()];
             let mut block_prev_raw_end = vec![0usize; payload_blocks.len()];
             let mut block_seen_count = vec![0usize; payload_blocks.len()];
@@ -1142,7 +1215,7 @@ fn read_intervals(
     cursor: &mut Cursor<'_>,
     row: &HbpRow,
     concentrations: &[f64],
-) -> Result<(), &'static str> {
+) -> Result<[f64; 5], &'static str> {
     let [water, mass] = read_hourly(cursor)?;
     if cursor.u32()? as usize != INTERVAL_VALUES {
         return Err("interval count mismatch");
@@ -1211,7 +1284,7 @@ fn read_intervals(
     {
         return Err("inconsistent completed sediment mass");
     }
-    Ok(())
+    Ok(classes)
 }
 
 fn parse_payload_into(
@@ -1397,7 +1470,15 @@ fn parse_payload_into(
                 }
                 read_intervals(&mut cursor, &row, &sed_values)
                     .map_err(|msg| parse_error(path, msg))?;
-            } else if layout.schema_major == 2 && payload_schema_minor == 1 {
+            } else if payload_schema_minor == 1
+                && (layout.schema_major == 2
+                    || matches!(
+                        layout.producer.as_str(),
+                        "openwepp-hillslope-cli"
+                            | "wepp-forest/hourly-v1"
+                            | "wepp-forest-rs/hourly-v1"
+                    ))
+            {
                 let hourly = match layout.producer.as_str() {
                     "openwepp-hillslope-cli"
                     | "wepp-forest/hourly-v1"

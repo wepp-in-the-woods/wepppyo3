@@ -1295,6 +1295,16 @@ fn wepp_interchange_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(ag_fields_hbp_header, m)?)?;
     m.add_function(wrap_pyfunction!(hill_hbp::hbp_physical_day_calendar, m)?)?;
+    m.add_function(wrap_pyfunction!(hill_hbp::recharge::read_recharge_hbp, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        hill_hbp::recharge::read_recharge_hbp_bytes,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        hill_hbp::recharge::recharge_capabilities,
+        m
+    )?)?;
+
     m.add_function(wrap_pyfunction!(
         soil_anisotropy::soil_anisotropy_values,
         m

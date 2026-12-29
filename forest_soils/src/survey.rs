@@ -1,6 +1,7 @@
 //! SSURGO compatibility with wepppy/soils/ssurgo/ssurgo.py and horizon_mixin.py.
 //! Input order is the cached ranking followed by cumulative depth order.
 use super::Result;
+use rosetta_ptf::Model;
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
@@ -27,6 +28,22 @@ struct Estimate {
     fc: f64,
     wp: f64,
     ks: f64,
+}
+
+impl Estimate {
+    fn predict(sand: f64, silt: f64, clay: f64, survey_bd: Option<f64>) -> Result<Self> {
+        // The density derived for the profile is not an H3 observation.
+        let prediction = match survey_bd {
+            Some(bd) => Model::H3.predict(&[sand, silt, clay, bd]),
+            None => Model::H2.predict(&[sand, silt, clay]),
+        }
+        .map_err(|e| format!("Rosetta prediction failed: {e}"))?;
+        Ok(Self {
+            fc: prediction.fc,
+            wp: prediction.wp,
+            ks: prediction.ks,
+        })
+    }
 }
 
 #[derive(Serialize)]
@@ -114,7 +131,13 @@ impl Horizon {
         let mut ks = self.ksat_r;
         let mut estimated_fc = fc.is_none();
         let mut estimated_wp = wp.is_none();
-        if let Some(e) = self.estimate {
+        if valid && (ks.is_none() || !fc.zip(wp).is_some_and(|(f, w)| pair(f, w))) {
+            // Continue accepting explicit API 1 estimates from older callers.
+            let e = match self.estimate {
+                Some(e) => e,
+                None => Estimate::predict(sand, silt, clay, self.dbthirdbar_r)?,
+            };
+            // 1 micrometer/s = 8.64 cm/day.
             ks = ks.or(Some(e.ks / 8.64));
             fc = fc.or(Some(e.fc));
             wp = wp.or(Some(e.wp));
@@ -128,8 +151,6 @@ impl Horizon {
                 return Err("invalid Rosetta retention pair".into());
             }
         }
-        let needs_estimate =
-            valid && (ks.is_none() || !fc.zip(wp).is_some_and(|(f, w)| pair(f, w)));
         let (interrill, rill, shear) = erodibility(sand, clay, om, vfs);
         Ok(Derived {
             sandtotal_r: sand,
@@ -151,7 +172,7 @@ impl Horizon {
             rill,
             shear,
             valid,
-            needs_estimate,
+            needs_estimate: false,
             estimated_fc,
             estimated_wp,
         })
@@ -168,7 +189,6 @@ pub fn derive(components: Vec<Vec<Horizon>>) -> Result<Option<Selection>> {
         let mut restriction = None;
         let mut minimum = f64::INFINITY;
         for (i, h) in rows.iter().enumerate().filter(|(_, h)| h.valid) {
-            // A missing value requests the scientific estimator and a second pass.
             if let Some(k) = h.ksat_r {
                 minimum = minimum.min(k);
                 if count > 0 && k < 2. {

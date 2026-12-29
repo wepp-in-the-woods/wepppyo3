@@ -42,6 +42,7 @@ fn inspect(py: Python<'_>, requests: &str) -> PyResult<String> {
 #[pymodule]
 fn forest_soils(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("API_VERSION", 1)?;
+    m.add("ROSETTA_PTF_VERSION", "0.1.0")?;
     m.add_function(wrap_pyfunction!(derive, m)?)?;
     m.add_function(wrap_pyfunction!(inspect, m)?)?;
     Ok(())
@@ -90,6 +91,25 @@ mod tests {
         assert_eq!(row["ksat_r"], 1.);
         assert_eq!(row["field_cap"], 0.2);
         assert_eq!(row["wilt_pt"], 0.1);
+    }
+
+    #[test]
+    fn derived_conductivity_controls_restriction_in_one_call() {
+        let input = json!([["1",[[{"desgnmaster":"A","hzdepb_r":30,"ksat_r":9,
+            "wthirdbar_r":20,"wfifteenbar_r":5,"dbthirdbar_r":99},
+            {"desgnmaster":"B","hzdepb_r":60,"sandtotal_r":45,"claytotal_r":20,
+             "sieveno10_r":100,"wthirdbar_r":10,"wfifteenbar_r":20}]]]]);
+        let output: Value =
+            serde_json::from_str(&batch(&input.to_string(), survey::derive).unwrap()).unwrap();
+        let selection = &output[0][1];
+        assert_eq!(selection["restriction"], 1);
+        assert_eq!(selection["count"], 1);
+        let row = &selection["rows"][1];
+        assert_eq!(selection["bed_ksat"], row["ksat_r"]);
+        assert_eq!(row["estimated_fc"], true);
+        assert_eq!(row["estimated_wp"], true);
+        assert_eq!(row["needs_estimate"], false);
+        assert!(row["field_cap"].as_f64().unwrap() > row["wilt_pt"].as_f64().unwrap());
     }
 
     #[test]

@@ -101,6 +101,21 @@ and the Forest development containers for WEPPcloud, the RQ engine and
 an RQ worker. The positive writer and router declarations in the harness
 remain synthetic. This release advertises reader support only.
 
+## Native Rosetta in forest_soils (2026-12-29 UTC)
+
+Confirmed on x86-64 Linux with the build commands below, Python 3.12.3,
+Rust 1.92.0 and PyO3 0.22.6. Source and binary ship in this same commit
+based on 190f86a. The API 1 extension now declares ROSETTA_PTF_VERSION
+0.1.0. The crates.io archive for rosetta-ptf includes the source, weights
+and [license](../release/linux/py312/wepppyo3/rosetta-ptf-LICENSE).
+Fetch the crate with Cargo before an offline build.
+
+- Crate SHA-256 `a3c91d3e17c81413b48d6e5b39fa075d442ca70e18265f6d8a99c5b1b37cc517`.
+- forest_soils.so SHA-256 `3d247520242bdbdca732cf7631e16773d53b86d58b248ffcb9643ad7b9c8e1bc`.
+- Five Rust tests, strict Clippy and five release tests passed. With WEPPpy
+  0f916a89a, 94 Blackwood and 27 Cedar cached V7778 bodies matched the
+  earlier binary byte for byte. No other extension changed.
+
 ## Forest soil extension for Linux Python 3.12 (2026-12-27 UTC)
 
 [API 1](../forest_soils/README.md) ships as a direct PyO3 extension at

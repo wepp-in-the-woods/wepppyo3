@@ -101,6 +101,22 @@ and the Forest development containers for WEPPcloud, the RQ engine and
 an RQ worker. The positive writer and router declarations in the harness
 remain synthetic. This release advertises reader support only.
 
+## Forest survey API 2 for isolated R10 (2026-12-30 UTC)
+
+Linux CPython 3.12 package from 5cc9973b6cd59058d657b995ad67ce01e1cc26e2.
+Only forest_soils.so changed. The [survey catalog](../forest_soils/README.md)
+adds SURVEY_API_VERSION 2 while retaining API_VERSION 1 and native
+Rosetta 0.1.0. This is the exact binary used for the R7–R10 checks.
+Its review outcomes can prevent building a complete watershed. CONUS
+fallbacks and revised surface material classification remain separate work.
+
+- SHA-256 of forest_soils.so is `5e32c6c00dde9539cb9ef2fb28e743523e05eadbf7cbfcfe5e986e8099f660d9`.
+- Rust 1.92.0, local workspace lock SHA-256 `7dcaf027e0afd83949a82908527ed1929af79b591601c25426d71729de05b9e4`.
+- Used the build and atomic copy procedure below with Cargo --locked and
+  --offline. Ten Rust tests, strict Clippy and five packaged Python tests
+  passed. Verified both version fields from the staged Python 3.12 import.
+  The HBP 3.0 reader is unchanged.
+
 ## Native Rosetta in forest_soils (2026-12-29 UTC)
 
 Confirmed on x86-64 Linux with the build commands below, Python 3.12.3,

@@ -21,11 +21,27 @@ fn measures(p: &Part) -> Option<[f64; 6]> {
 }
 impl Pool {
     pub(super) fn add(&mut self, p: Part) {
-        if p.material != "mineral" || !p.issues.is_empty() || p.c.comppct_r.unwrap_or(0) <= 0 {
+        // Apply RS1 donor eligibility before ranking either series or survey centers.
+        if p.c.compkind.as_deref() != Some("Series")
+            || p.material != "mineral"
+            || !p.issues.is_empty()
+            || p.c.comppct_r.unwrap_or(0) <= 0
+        {
+            return;
+        }
+        if p.layers
+            .first()
+            .is_none_or(|l| l.sandvf_r > l.sandtotal_r || l.sandvf_r.is_some_and(|x| x < 0.))
+        {
             return;
         }
         if p.layers.iter().any(|l| {
-            l.sandtotal_r.is_none()
+            l.om_r.is_none()
+                || l.kffact
+                    .as_deref()
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .is_none()
+                || l.sandtotal_r.is_none()
                 || l.sandvf_r.is_none()
                 || l.ksat_r.is_none()
                 || l.dbthirdbar_r.is_none()

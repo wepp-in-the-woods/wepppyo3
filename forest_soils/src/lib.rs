@@ -4,6 +4,7 @@
 use pyo3::{exceptions::PyValueError, prelude::*};
 use serde::{de::DeserializeOwned, Serialize};
 use std::collections::HashSet;
+mod geology;
 mod profile;
 mod survey;
 type Result<T> = std::result::Result<T, String>;
@@ -42,6 +43,8 @@ fn inspect(py: Python<'_>, requests: &str) -> PyResult<String> {
 #[pymodule]
 fn forest_soils(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("API_VERSION", 1)?;
+    m.add("SURVEY_API_VERSION", 2)?;
+    m.add_class::<geology::SurveyCatalog>()?;
     m.add("ROSETTA_PTF_VERSION", "0.1.0")?;
     m.add_function(wrap_pyfunction!(derive, m)?)?;
     m.add_function(wrap_pyfunction!(inspect, m)?)?;

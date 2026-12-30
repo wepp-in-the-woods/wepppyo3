@@ -48,33 +48,33 @@ impl Estimate {
 
 #[derive(Serialize)]
 pub struct Derived {
-    sandtotal_r: f64,
-    claytotal_r: f64,
-    om_r: f64,
-    cec7_r: f64,
-    sandvf_r: f64,
-    dbthirdbar_r: f64,
-    smr: f64,
-    anisotropy: f64,
-    field_cap: Option<f64>,
-    wilt_pt: Option<f64>,
-    ksat_r: Option<f64>,
-    interrill: f64,
-    rill: f64,
-    shear: f64,
-    valid: bool,
-    needs_estimate: bool,
-    estimated_fc: bool,
-    estimated_wp: bool,
+    pub(super) sandtotal_r: f64,
+    pub(super) claytotal_r: f64,
+    pub(super) om_r: f64,
+    pub(super) cec7_r: f64,
+    pub(super) sandvf_r: f64,
+    pub(super) dbthirdbar_r: f64,
+    pub(super) smr: f64,
+    pub(super) anisotropy: f64,
+    pub(super) field_cap: Option<f64>,
+    pub(super) wilt_pt: Option<f64>,
+    pub(super) ksat_r: Option<f64>,
+    pub(super) interrill: f64,
+    pub(super) rill: f64,
+    pub(super) shear: f64,
+    pub(super) valid: bool,
+    pub(super) needs_estimate: bool,
+    pub(super) estimated_fc: bool,
+    pub(super) estimated_wp: bool,
 }
 
 #[derive(Serialize)]
 pub struct Selection {
-    index: usize,
-    rows: Vec<Derived>,
-    restriction: Option<usize>,
-    bed_ksat: Option<f64>,
-    count: usize,
+    pub(super) index: usize,
+    pub(super) rows: Vec<Derived>,
+    pub(super) restriction: Option<usize>,
+    pub(super) bed_ksat: Option<f64>,
+    pub(super) count: usize,
 }
 
 fn erodibility(sand: f64, clay: f64, om: f64, vfs: f64) -> (f64, f64, f64) {

@@ -49,3 +49,32 @@ the Python callback and DuckDB read. Build with Rust 1.88 or later.
 The Linux extension includes the embedded models. Its package carries
 the [Rosetta notice and GPL terms](../release/linux/py312/wepppyo3/rosetta-ptf-LICENSE).
 The crate source and weights are in the pinned Cargo source distribution.
+
+## R7 scoped survey builder
+
+Retain API 1 for existing projects. Add a separate SURVEY_API_VERSION 2 for
+the frozen forest-survey-v1 release. Qualify source classification, donor
+order, direct and service parity, physical validation and national exceptions
+against Forest-RS 4af937c4, docs/work-packages/20261229_rock_outcrop/r6.
+The caller owns acquisition and publication. Do not refresh release binaries.
+
+Confirmed locally on 29 December 2026 with the Python 3.12 extension.
+`SurveyCatalog.add` takes newline-separated normalized table objects from
+the validated projection, one or more complete map units per object.
+Populate from the full verified release before calling `freeze`. Discard
+the catalog on any load failure. Verify the returned unit count against
+the release manifest. Reuse the frozen catalog across all partitions.
+`derive` accepts the same table format and returns a JSON object keyed
+by MUKEY. Do not publish a profile with status `review`. Each component
+retains source keys, contact, issues, completion and estimate evidence.
+Only actual Series components can match by series. A common higher
+taxonomic label is insufficient. The survey and national center paths
+always require review.
+
+Run `cargo test -p forest_soils` and
+`cargo clippy -p forest_soils -- -D warnings`. Build with
+`cargo build --release -p forest_soils --features extension-module`.
+Use an isolated copy of target/release/libforest_soils.so for the Forest
+RS4 replay. Existing derive and inspect callers retain API_VERSION 1.
+SURVEY_API_VERSION 2 identifies the additional entry point. Neither
+deployment nor scientific suitability follows from the API tests.

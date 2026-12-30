@@ -126,7 +126,10 @@ impl Pool {
         if !allow_center {
             return None;
         }
-        if let Some((name, i)) = self.centers.get(&p.area) {
+        self.center(&p.area)
+    }
+    pub(super) fn center(&self, area: &str) -> Option<(&Part, &'static str)> {
+        if let Some((name, i)) = self.centers.get(area) {
             return Some((&self.by_name[name][*i], "survey_center"));
         }
         self.by_name

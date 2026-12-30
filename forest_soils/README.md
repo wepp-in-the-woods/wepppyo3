@@ -78,3 +78,31 @@ Use an isolated copy of target/release/libforest_soils.so for the Forest
 RS4 replay. Existing derive and inspect callers retain API_VERSION 1.
 SURVEY_API_VERSION 2 identifies the additional entry point. Neither
 deployment nor scientific suitability follows from the API tests.
+
+### Offline continental inventory, 30 December 2026
+
+`SurveyCatalog.continental()` selects `rock-mineral-v2`. Check
+`catalog.policy` before loading the complete October 2026 release and
+binding the catalog to the native library digest. The original constructor
+retains `rock-mineral-v1`. Neither the installed extension nor the paired
+Builder changes as part of this source experiment.
+
+The v2 resolver classifies each component before field completion. Keep
+`bedrock_pct`, `rubble_pct`, `unidentified_pct` and effective `rock_pct`
+separate. The last is the D0 area, including a provisional half of exposed
+rubble. Surface evidence never goes to Rosetta. A positive buried contact
+bounds the mineral profile. A missing contact K uses an audited 0.10 mm/h
+assumption. Explicit zero K survives. A measured share of zero contributes
+nothing. Unquantified exposure with no residual uses one reporting increment
+before normalization. Inspect the original rows and effective shares.
+
+`status=candidate` denotes a completed input. `confidence=review` retains
+scientific review flags. Keep the component log and any replacement
+profile identity with the decision. Only call `unmapped()` on a frozen
+catalog for a known area without a survey key. Never turn a lookup or
+validation failure into unmapped land. The October national center is
+required. A different release needs its own qualified center.
+
+**Confirmed** by the focused Rust tests and offline national replay with
+the WEPPpy staging adapter. **Hypothesis** that representing armor this
+way improves sediment estimates remains open for regional evaluation.

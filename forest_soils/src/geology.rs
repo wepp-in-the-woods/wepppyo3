@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 mod catalog;
+mod coverage;
 mod mineral;
 use catalog::Pool;
 use mineral::Profile;
@@ -37,6 +38,8 @@ struct Component {
     cokey: String,
     compname: Option<String>,
     compkind: Option<String>,
+    localphase: Option<String>,
+    otherph: Option<String>,
     comppct_r: Option<i32>,
     taxorder: Option<String>,
     albedodry_r: Option<f64>,
@@ -53,6 +56,7 @@ struct Texture {
     chkey: String,
     texture: Option<String>,
     rvindicator: Option<String>,
+    texdesc: Option<String>,
 }
 #[derive(Deserialize)]
 struct Fragment {
@@ -97,6 +101,7 @@ struct Part {
     restrictions: Vec<Contact>,
     layers: Vec<Layer>,
     issues: Reasons,
+    signals: Reasons,
 }
 impl Part {
     fn classify(&mut self) -> &'static str {
@@ -113,7 +118,7 @@ impl Part {
             .filter(|r| r.reskind.as_deref() == Some("Lithic bedrock"))
             .filter_map(|r| r.resdept_r)
             .min();
-        let mut contact = top_r.into_iter().chain(lithic).min();
+        let mut contact = top_r.into_iter().chain(lithic).chain(self.contact).min();
         for r in &self.restrictions {
             match r.reskind.as_deref() {
                 Some("Lithic bedrock") if r.resdept_r == lithic && lithic.is_some() => (),
@@ -223,7 +228,7 @@ fn group<T>(items: Vec<T>, key: impl Fn(&T) -> &str) -> HashMap<String, Vec<T>> 
     result
 }
 impl Evidence {
-    fn parts(self) -> Result<Vec<(Map, String, Vec<Part>)>, String> {
+    fn parts(self, coverage: bool) -> Result<Vec<(Map, String, Vec<Part>)>, String> {
         let mut components = group(self.component, |c| &c.mukey);
         let mut restrictions = group(self.corestrictions, |c| &c.cokey);
         let mut textures = group(self.chtexturegrp, |t| &t.chkey);
@@ -242,8 +247,14 @@ impl Evidence {
             for c in components.remove(&m.mukey).unwrap_or_default() {
                 let mut layers = horizons.remove(&c.cokey).unwrap_or_default();
                 layers.sort_by_key(|h| (h.hzdept_r, h.hzdepb_r, h.chkey.clone()));
+                let mut signals = Reasons::new();
+                let mut ceiling = None;
+                let first = layers.iter().filter_map(|l| l.hzdept_r).min();
                 for l in &mut layers {
                     let t = textures.remove(&l.chkey).unwrap_or_default();
+                    if coverage {
+                        coverage::horizon(l, first, &t, &mut signals, &mut ceiling);
+                    }
                     let mut rv = t.iter().filter(|x| x.rvindicator.as_deref() == Some("Yes"));
                     l.texture = match (rv.next(), rv.next()) {
                         (Some(x), None) => x.texture.clone(),
@@ -265,12 +276,17 @@ impl Evidence {
                     restrictions: contacts,
                     c,
                     layers,
-                    contact: None,
+                    contact: ceiling,
+                    signals,
                     boundary: None,
                     material: "",
                     issues: Reasons::new(),
                 };
-                part.material = part.classify();
+                part.material = if coverage {
+                    part.coverage_class()
+                } else {
+                    part.classify()
+                };
                 units.push(part);
             }
             units.sort_by_key(|p| {
@@ -298,6 +314,7 @@ impl Evidence {
 pub struct SurveyCatalog {
     pool: Pool,
     sealed: bool,
+    coverage: bool,
     seen: BTreeSet<String>,
 }
 fn decode(text: &str) -> PyResult<Evidence> {
@@ -311,8 +328,38 @@ impl SurveyCatalog {
         Self {
             pool: Pool::default(),
             sealed: false,
+            coverage: false,
             seen: BTreeSet::new(),
         }
+    }
+    #[staticmethod]
+    fn continental() -> Self {
+        Self {
+            coverage: true,
+            ..Self::new()
+        }
+    }
+    #[getter]
+    fn policy(&self) -> &'static str {
+        if self.coverage {
+            "rock-mineral-v2"
+        } else {
+            "rock-mineral-v1"
+        }
+    }
+    fn unmapped(&self) -> PyResult<String> {
+        if !self.sealed || !self.coverage {
+            return Err(PyValueError::new_err("requires a frozen coverage catalog"));
+        }
+        let m = Map {
+            mukey: "unmapped".into(),
+            muname: "Unmapped".into(),
+            lkey: String::new(),
+        };
+        Ok(self
+            .complete(m, String::new(), vec![])
+            .map_err(PyValueError::new_err)?
+            .to_string())
     }
     fn add(&mut self, py: Python<'_>, records: &str) -> PyResult<()> {
         if self.sealed {
@@ -320,7 +367,10 @@ impl SurveyCatalog {
         }
         py.allow_threads(|| {
             for line in records.lines() {
-                for (m, _, parts) in decode(line)?.parts().map_err(PyValueError::new_err)? {
+                for (m, _, parts) in decode(line)?
+                    .parts(self.coverage)
+                    .map_err(PyValueError::new_err)?
+                {
                     if !self.seen.insert(m.mukey) {
                         return Err(PyValueError::new_err("duplicate catalog unit"));
                     }
@@ -346,11 +396,21 @@ impl SurveyCatalog {
         py.allow_threads(|| {
             let mut results = BTreeMap::new();
             for line in records.lines() {
-                for (m, area, parts) in decode(line)?.parts().map_err(PyValueError::new_err)? {
+                for (m, area, parts) in decode(line)?
+                    .parts(self.coverage)
+                    .map_err(PyValueError::new_err)?
+                {
                     if results.contains_key(&m.mukey) {
                         return Err(PyValueError::new_err("duplicate requested unit"));
                     }
-                    results.insert(m.mukey.clone(), self.resolve(m, area, parts));
+                    let key = m.mukey.clone();
+                    let unit = if self.coverage {
+                        self.complete(m, area, parts)
+                            .map_err(PyValueError::new_err)?
+                    } else {
+                        self.resolve(m, area, parts)
+                    };
+                    results.insert(key, unit);
                 }
             }
             serde_json::to_string(&results).map_err(|e| PyValueError::new_err(e.to_string()))
@@ -488,7 +548,7 @@ impl SurveyCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn reference() -> Value {
+    pub(super) fn reference() -> Value {
         let base = json!({"cokey":"3","chkey":"4","hzname":"A","desgnmaster":"A","hzdept_r":0,"hzdepb_r":15,"ksat_r":10.,"wthirdbar_r":21.,"wfifteenbar_r":6.,"claytotal_r":20.,"sandtotal_r":40.,"sandvf_r":10.,"sieveno10_r":100.,"dbthirdbar_r":1.25,"om_r":5.,"cec7_r":15.});
         let mut second = base.clone();
         second["chkey"] = json!("5");
@@ -502,7 +562,7 @@ mod tests {
     fn resolve(value: Value) -> Value {
         let (m, area, p) = serde_json::from_value::<Evidence>(value)
             .unwrap()
-            .parts()
+            .parts(false)
             .unwrap()
             .pop()
             .unwrap();
@@ -593,7 +653,7 @@ mod fallback_tests {
         let make = || {
             serde_json::from_value::<Evidence>(source.clone())
                 .unwrap()
-                .parts()
+                .parts(false)
                 .unwrap()
                 .pop()
                 .unwrap()
@@ -608,3 +668,6 @@ mod fallback_tests {
         assert!(pool.donor(&make(), true).is_none());
     }
 }
+
+#[cfg(test)]
+mod coverage_tests;

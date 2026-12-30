@@ -1267,3 +1267,21 @@ The paired WEPP Forest Rust qualification compared 10,590 historical rows,
 WEPPpy. The [interval fixtures](../wepp_interchange/tests/fixtures/hourly-reporting/README.md#interval-panels)
 cover the unchanged daily reporting schema. Weighted AgFields composition
 rejects both interval versions. Regenerate prototype files before use.
+
+## Forest continental soil catalog, 2026-12-30
+
+Confirmed for R11 isolated development. Source `1dfd34937f70ca5393ba573c2532604b01d0bb6f`
+produced Linux CPython 3.12 `forest_soils.so` with SHA-256
+`34b02781be9bc9ba48e2bb98860b3ff21d548f7ef8d465e47858754d9a91f583`.
+The package matches the RS5 artifact byte for byte. The original API 2
+constructor remains available. The paired job uses
+`SurveyCatalog.continental()` and checks policy `rock-mineral-v2`.
+Keep the former R10 package at `105c6e0` with its original application.
+
+```sh
+export PYO3_PYTHON=/workdir/wepppy/.venv/bin/python
+cargo build --release --locked --offline -p forest_soils --features extension-module
+cmp target/release/libforest_soils.so release/linux/py312/wepppyo3/forest_soils.so
+cargo test --locked --offline -p forest_soils
+PYTHONPATH=$PWD/release/linux/py312 "$PYO3_PYTHON" -B -m pytest -q tests/forest_soils
+```

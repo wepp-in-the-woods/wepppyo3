@@ -41,3 +41,36 @@ Any comments:
     ofe = profile["ofes"][0]
     assert "specialization" not in ofe
     assert [row["bottom_mm"] for row in ofe["layers"]] == [330, 900]
+
+
+@pytest.mark.parametrize(
+    "bd, ks, fc, wp",
+    [
+        (None, 12.244374325715883, 0.2557699524001762, 0.1341260396070188),
+        (1.45, 14.975089304545318, 0.24865853187087367, 0.12985017473983168),
+    ],
+)
+def test_native_retention_matches_python_reference(bd, ks, fc, wp):
+    # Python rosetta 1c22335, H2 and H3, texture percentages 45 / 35 / 20.
+    assert forest_soils.ROSETTA_PTF_VERSION == "0.1.0"
+    row = dict(desgnmaster="A", hzdepb_r=30, sandtotal_r=45, claytotal_r=20,
+               dbthirdbar_r=bd, sieveno10_r=100)
+    partial = dict(row, wthirdbar_r=20, ksat_r=0)
+    jobs = [["soil", [[row, partial]]]]
+    [(key, selected)] = json.loads(forest_soils.derive(json.dumps(jobs)))
+    first, second = selected["rows"]
+    assert not first["needs_estimate"]
+    assert first["ksat_r"] == pytest.approx(ks / 8.64, abs=1e-12)
+    assert first["field_cap"] == pytest.approx(fc, abs=1e-12)
+    assert first["wilt_pt"] == pytest.approx(wp, abs=1e-12)
+    assert second["ksat_r"] == 0 and second["field_cap"] == 0.2
+    assert not second["estimated_fc"] and second["estimated_wp"]
+
+
+def test_bad_density_fails_only_when_needed():
+    row = dict(desgnmaster="A", hzdepb_r=30, dbthirdbar_r=99)
+    jobs = [["unit", [[row]]]]
+    with pytest.raises(ValueError, match="soil unit: Rosetta"):
+        forest_soils.derive(json.dumps(jobs))
+    row["desgnmaster"] = "O"
+    assert json.loads(forest_soils.derive(json.dumps(jobs))) == [["unit", None]]

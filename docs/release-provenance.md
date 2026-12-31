@@ -101,6 +101,37 @@ and the Forest development containers for WEPPcloud, the RQ engine and
 an RQ worker. The positive writer and router declarations in the harness
 remain synthetic. This release advertises reader support only.
 
+## Forest survey API 2 for isolated R10 (2026-12-30 UTC)
+
+Linux CPython 3.12 package from 5cc9973b6cd59058d657b995ad67ce01e1cc26e2.
+Only forest_soils.so changed. The [survey catalog](../forest_soils/README.md)
+adds SURVEY_API_VERSION 2 while retaining API_VERSION 1 and native
+Rosetta 0.1.0. This is the exact binary used for the R7–R10 checks.
+Its review outcomes can prevent building a complete watershed. CONUS
+fallbacks and revised surface material classification remain separate work.
+
+- SHA-256 of forest_soils.so is `5e32c6c00dde9539cb9ef2fb28e743523e05eadbf7cbfcfe5e986e8099f660d9`.
+- Rust 1.92.0, local workspace lock SHA-256 `7dcaf027e0afd83949a82908527ed1929af79b591601c25426d71729de05b9e4`.
+- Used the build and atomic copy procedure below with Cargo --locked and
+  --offline. Ten Rust tests, strict Clippy and five packaged Python tests
+  passed. Verified both version fields from the staged Python 3.12 import.
+  The HBP 3.0 reader is unchanged.
+
+## Native Rosetta in forest_soils (2026-12-29 UTC)
+
+Confirmed on x86-64 Linux with the build commands below, Python 3.12.3,
+Rust 1.92.0 and PyO3 0.22.6. Source and binary ship in this same commit
+based on 190f86a. The API 1 extension now declares ROSETTA_PTF_VERSION
+0.1.0. The crates.io archive for rosetta-ptf includes the source, weights
+and [license](../release/linux/py312/wepppyo3/rosetta-ptf-LICENSE).
+Fetch the crate with Cargo before an offline build.
+
+- Crate SHA-256 `a3c91d3e17c81413b48d6e5b39fa075d442ca70e18265f6d8a99c5b1b37cc517`.
+- forest_soils.so SHA-256 `3d247520242bdbdca732cf7631e16773d53b86d58b248ffcb9643ad7b9c8e1bc`.
+- Five Rust tests, strict Clippy and five release tests passed. With WEPPpy
+  0f916a89a, 94 Blackwood and 27 Cedar cached V7778 bodies matched the
+  earlier binary byte for byte. No other extension changed.
+
 ## Forest soil extension for Linux Python 3.12 (2026-12-27 UTC)
 
 [API 1](../forest_soils/README.md) ships as a direct PyO3 extension at
@@ -1236,3 +1267,21 @@ The paired WEPP Forest Rust qualification compared 10,590 historical rows,
 WEPPpy. The [interval fixtures](../wepp_interchange/tests/fixtures/hourly-reporting/README.md#interval-panels)
 cover the unchanged daily reporting schema. Weighted AgFields composition
 rejects both interval versions. Regenerate prototype files before use.
+
+## Forest continental soil catalog, 2026-12-30
+
+Confirmed for R11 isolated development. Source `1dfd34937f70ca5393ba573c2532604b01d0bb6f`
+produced Linux CPython 3.12 `forest_soils.so` with SHA-256
+`34b02781be9bc9ba48e2bb98860b3ff21d548f7ef8d465e47858754d9a91f583`.
+The package matches the RS5 artifact byte for byte. The original API 2
+constructor remains available. The paired job uses
+`SurveyCatalog.continental()` and checks policy `rock-mineral-v2`.
+Keep the former R10 package at `105c6e0` with its original application.
+
+```sh
+export PYO3_PYTHON=/workdir/wepppy/.venv/bin/python
+cargo build --release --locked --offline -p forest_soils --features extension-module
+cmp target/release/libforest_soils.so release/linux/py312/wepppyo3/forest_soils.so
+cargo test --locked --offline -p forest_soils
+PYTHONPATH=$PWD/release/linux/py312 "$PYO3_PYTHON" -B -m pytest -q tests/forest_soils
+```
